@@ -1,0 +1,13 @@
+subject,session,phase,comparison,reliable_pair,difference_hz,reason,task
+G10150,1,post,task,False,,missing_unreliable_or_multiple_runs,
+G10150,1,pre,task,False,,missing_unreliable_or_multiple_runs,
+G10150,2,post,task,False,,missing_unreliable_or_multiple_runs,
+G10150,2,pre,task,False,,missing_unreliable_or_multiple_runs,
+G10150,3,post,task,False,,missing_unreliable_or_multiple_runs,
+G10150,3,pre,task,False,,missing_unreliable_or_multiple_runs,
+G10150,1,,phase,False,,missing_unreliable_or_multiple_runs,bandit
+G10150,1,,phase,False,,missing_unreliable_or_multiple_runs,sst
+G10150,2,,phase,False,,missing_unreliable_or_multiple_runs,bandit
+G10150,2,,phase,False,,missing_unreliable_or_multiple_runs,sst
+G10150,3,,phase,False,,missing_unreliable_or_multiple_runs,bandit
+G10150,3,,phase,False,,missing_unreliable_or_multiple_runs,sst

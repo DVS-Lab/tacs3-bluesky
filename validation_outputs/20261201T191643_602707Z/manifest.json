@@ -1,0 +1,353 @@
+{
+  "schema": "rhythm-input-manifest-v1",
+  "jobs": [
+    {
+      "id": "G10150_ses-1_bandit_pre_20261028174303",
+      "subject": "G10150",
+      "session": "1",
+      "task": "bandit",
+      "phase": "pre",
+      "run": "20261028174303",
+      "eeg": "stimulation/stimulation-data/20261028174303_G10150-1_Bandit_pre-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261028174303_G10150-1_Bandit_pre-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "55d277fe383253ed6b0890dc43559d75590ba993333243f1d88d13fe13cc1c1c",
+        "metadata": "f1fb4ddd3efb8b573f529ec0ae34e0aa585413f9d0e0005dc9b14da15bbb2cc7"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261028174303_G10150-1_Bandit_pre-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261028174303_G10150-1_Bandit_pre-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-1_sst_pre_20261028175214",
+      "subject": "G10150",
+      "session": "1",
+      "task": "sst",
+      "phase": "pre",
+      "run": "20261028175214",
+      "eeg": "stimulation/stimulation-data/20261028175214_G10150-1_SST_pre-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261028175214_G10150-1_SST_pre-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "a8c36edcf2ecff103d7442f314feba10c7a688f67932d3a0e3c0f8bc4006bb28",
+        "metadata": "4bb0248bb95a4f4c7866ad992eddb13b9d9ac3f89f015379b53039984fa1cc91"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261028175214_G10150-1_SST_pre-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261028175214_G10150-1_SST_pre-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-1_bandit_post_20261028185748",
+      "subject": "G10150",
+      "session": "1",
+      "task": "bandit",
+      "phase": "post",
+      "run": "20261028185748",
+      "eeg": "stimulation/stimulation-data/20261028185748_G10150-1_Bandit_post-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261028185748_G10150-1_Bandit_post-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "c30757e3fe1f98db5c68ce5907f212164a032626cfc9b5a6890744ad8a0335c2",
+        "metadata": "f91b03b650f40da78c88d812a1343e9cc483f3070482d127c35def22e7bc20cf"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261028185748_G10150-1_Bandit_post-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261028185748_G10150-1_Bandit_post-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-1_sst_post_20261028190349",
+      "subject": "G10150",
+      "session": "1",
+      "task": "sst",
+      "phase": "post",
+      "run": "20261028190349",
+      "eeg": "stimulation/stimulation-data/20261028190349_G10150-1_SST_post-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261028190349_G10150-1_SST_post-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "e143a6d33331708e7ef3e943e2246837ec048d6f2c27b90cfec8c18eaaf8f91f",
+        "metadata": "4092ac92427a27bc73f2ebf968e7b70d5a35abec3b8fd9d723d2f8c7d0dec890"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261028190349_G10150-1_SST_post-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261028190349_G10150-1_SST_post-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-2_bandit_pre_20261104173354",
+      "subject": "G10150",
+      "session": "2",
+      "task": "bandit",
+      "phase": "pre",
+      "run": "20261104173354",
+      "eeg": "stimulation/stimulation-data/20261104173354_G10150-2_Bandit_pre-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261104173354_G10150-2_Bandit_pre-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "820a78f253464aa4fef3d33b927344d7e3bb39d5e39e335c75ceea9650e32716",
+        "metadata": "0b228d36e8f401a854e3acc9250a61e2a1d59522822ba31a64f4acf8c299761d"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261104173354_G10150-2_Bandit_pre-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261104173354_G10150-2_Bandit_pre-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-2_sst_pre_20261104174000",
+      "subject": "G10150",
+      "session": "2",
+      "task": "sst",
+      "phase": "pre",
+      "run": "20261104174000",
+      "eeg": "stimulation/stimulation-data/20261104174000_G10150-2_SST_pre-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261104174000_G10150-2_SST_pre-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "b2d9ee021d4226b5b7f4b08671298d585d410b0c6fcdfbffe83589adc54ac829",
+        "metadata": "75f70cedca9f339d48aac78aea1bf4d5fd438b8a04470e02ec8b1a47e442715f"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261104174000_G10150-2_SST_pre-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261104174000_G10150-2_SST_pre-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-2_bandit_post_20261104184240",
+      "subject": "G10150",
+      "session": "2",
+      "task": "bandit",
+      "phase": "post",
+      "run": "20261104184240",
+      "eeg": "stimulation/stimulation-data/20261104184240_G10150-2_Bandit_post-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261104184240_G10150-2_Bandit_post-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "8358ab5853a1a2b8052a653fc0d2ef0d640793bb44f6e2321600dad3127ad353",
+        "metadata": "d430cd0434476da3b1be850d9414dc78f3fdb01fdfbebfcf522e7e24d1ecc1b4"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261104184240_G10150-2_Bandit_post-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261104184240_G10150-2_Bandit_post-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-2_sst_post_20261104184814",
+      "subject": "G10150",
+      "session": "2",
+      "task": "sst",
+      "phase": "post",
+      "run": "20261104184814",
+      "eeg": "stimulation/stimulation-data/20261104184814_G10150-2_SST_post-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261104184814_G10150-2_SST_post-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "c08002992131223c0c7c68ba4dab35c5fadf50de94aefa731d60074d466c8c33",
+        "metadata": "ba28577529ce7db9a2e5e2f2a18bcc3431b569db19cf540a07487f6fe2d9e665"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261104184814_G10150-2_SST_post-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261104184814_G10150-2_SST_post-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-2_sst_post_20261104184854",
+      "subject": "G10150",
+      "session": "2",
+      "task": "sst",
+      "phase": "post",
+      "run": "20261104184854",
+      "eeg": "stimulation/stimulation-data/20261104184854_G10150-2_SST_post-stim.easy",
+      "events": null,
+      "metadata": null,
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "c5bda42434ce39d8137923a976b7990e9fc290b62ee146ed4b6f324915afd419"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261104184854_G10150-2_SST_post-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [],
+      "missing_reason": "missing_explicit_behavior;missing_metadata"
+    },
+    {
+      "id": "G10150_ses-3_sst_pre_20261111172516",
+      "subject": "G10150",
+      "session": "3",
+      "task": "sst",
+      "phase": "pre",
+      "run": "20261111172516",
+      "eeg": "stimulation/stimulation-data/20261111172516_G10150-3_SST_pre-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261111172516_G10150-3_SST_pre-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "e9d4f46698257a17d7dd1eaa2dc7b48bb5abd9c2333922b574a931dc44388cd1",
+        "metadata": "82d3e2402c4f011b4525148619c8ea2732492b80819d85419c4c066fcba3742c"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261111172516_G10150-3_SST_pre-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261111172516_G10150-3_SST_pre-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-3_bandit_pre_20261111173112",
+      "subject": "G10150",
+      "session": "3",
+      "task": "bandit",
+      "phase": "pre",
+      "run": "20261111173112",
+      "eeg": "stimulation/stimulation-data/20261111173112_G10150-3_Bandit_pre-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261111173112_G10150-3_Bandit_pre-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "610dfb570dcee19c4695f56f00bd2caf39290b549f8b619cbb909124a90beda7",
+        "metadata": "6affa7a07b397ac022a617e199d18b584d32acf80cf2aea23403f02b74cb7700"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261111173112_G10150-3_Bandit_pre-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261111173112_G10150-3_Bandit_pre-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-3_sst_post_20261111183059",
+      "subject": "G10150",
+      "session": "3",
+      "task": "sst",
+      "phase": "post",
+      "run": "20261111183059",
+      "eeg": "stimulation/stimulation-data/20261111183059_G10150-3_SST_post-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261111183059_G10150-3_SST_post-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "16b93497546ee2bb6fbb7598f4de3880852e2051e3c6a4b9c0f6d4865d5a79d7",
+        "metadata": "d96b34b34ff21d5d7a82ff35383f348d92038836949cb098f3104c38eb26520b"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261111183059_G10150-3_SST_post-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261111183059_G10150-3_SST_post-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    },
+    {
+      "id": "G10150_ses-3_bandit_post_20261111183646",
+      "subject": "G10150",
+      "session": "3",
+      "task": "bandit",
+      "phase": "post",
+      "run": "20261111183646",
+      "eeg": "stimulation/stimulation-data/20261111183646_G10150-3_Bandit_post-stim.easy",
+      "events": null,
+      "metadata": "stimulation/stimulation-data/20261111183646_G10150-3_Bandit_post-stim.info",
+      "clock_domain": "unix",
+      "event_unit": "ms",
+      "sha256": {
+        "eeg": "6ff80e0dd70a045eb75ce5d2859368ccee8193d283a0e9fdabd1dd4f373a0dd0",
+        "metadata": "5d2af4be9c73e74c19914d753052113f8edb82f0079d239335526e93b060c24b"
+      },
+      "manifest_origin": "exact_explicit_filename_identity",
+      "match_evidence": "Unique content for exact subject/session/task/phase; no acquisition-clock offset or overlap inferred.",
+      "duplicate_eeg_paths": [
+        "stimulation/stimulation-data/20261111183646_G10150-3_Bandit_post-stim.easy"
+      ],
+      "behavior_candidates": [],
+      "metadata_candidates": [
+        "stimulation/stimulation-data/20261111183646_G10150-3_Bandit_post-stim.info"
+      ],
+      "missing_reason": "missing_explicit_behavior"
+    }
+  ]
+}

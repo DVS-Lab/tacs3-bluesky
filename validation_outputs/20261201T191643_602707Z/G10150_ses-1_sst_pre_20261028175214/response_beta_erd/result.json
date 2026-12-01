@@ -1,0 +1,40 @@
+{
+  "subject": "G10150",
+  "session": "1",
+  "task": "sst",
+  "phase": "pre",
+  "run": "20261028175214",
+  "recording_id": "G10150_ses-1_sst_pre_20261028175214",
+  "estimand": "response_beta_erd",
+  "analysis_version": "offline-rhythm-validation-1.3",
+  "config_sha256": "c4277748464925f1533f23e35639b073512381c4afde124541d58ae86365a4f0",
+  "power_normalization": "per_trial_meanlogratio",
+  "input_paths": {
+    "eeg": "stimulation/stimulation-data/20261028175214_G10150-1_SST_pre-stim.easy",
+    "events": null,
+    "metadata": "stimulation/stimulation-data/20261028175214_G10150-1_SST_pre-stim.info"
+  },
+  "input_sha256": {
+    "eeg": "a8c36edcf2ecff103d7442f314feba10c7a688f67932d3a0e3c0f8bc4006bb28",
+    "metadata": "4bb0248bb95a4f4c7866ad992eddb13b9d9ac3f89f015379b53039984fa1cc91"
+  },
+  "intended_use": "offline_validation_only",
+  "approved_stimulation_frequency_hz": null,
+  "legacy_reproduction": [],
+  "timestamp_diagnostics": {},
+  "reliable": false,
+  "qc": "FAIL",
+  "status": "unreliable_no_individualized_frequency",
+  "candidate_hz": null,
+  "individualized_frequency_hz": null,
+  "effect_db": null,
+  "fallback_option_hz": 20,
+  "n_eligible": 0,
+  "n_retained": 0,
+  "retention_fraction": 0,
+  "failure_reasons": [
+    "missing_explicit_behavior"
+  ],
+  "warnings": [],
+  "analysis_limiting_stage": "input_or_timing_unresolved"
+}

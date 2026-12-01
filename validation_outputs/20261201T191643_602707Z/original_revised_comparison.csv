@@ -1,0 +1,14 @@
+subject,session,task,phase,run,candidate_hz,individualized_frequency_hz,effect_db,n_eligible,n_retained,qc,historical_hz,legacy_replay_hz,legacy_replay_n_retained,legacy_replay_provenance,sst_correct_go_hypothesis_hz,reasons
+G10150,1,bandit,pre,20261028174303,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,1,sst,pre,20261028175214,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,1,bandit,post,20261028185748,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,1,sst,post,20261028190349,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,2,bandit,pre,20261104173354,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,2,sst,pre,20261104174000,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,2,bandit,post,20261104184240,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,2,sst,post,20261104184814,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,2,sst,post,20261104184854,,,,0,0,FAIL,,,,,,missing_explicit_behavior;missing_metadata
+G10150,3,sst,pre,20261111172516,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,3,bandit,pre,20261111173112,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,3,sst,post,20261111183059,,,,0,0,FAIL,,,,,,missing_explicit_behavior
+G10150,3,bandit,post,20261111183646,,,,0,0,FAIL,,,,,,missing_explicit_behavior
