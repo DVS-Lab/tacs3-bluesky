@@ -1,0 +1,23 @@
+{
+  "created_at": "2026-12-02T20:02:15.340924+00:00",
+  "python": "3.11.9",
+  "platform": "Windows-10-10.0.26100-SP0",
+  "git_commit": "513367929b3d8af6b32e162f80037aaf33314bfb",
+  "source_sha256": {
+    "rhythm_validation_carrier.py": "31c50a669435174c5122981382aca9083a13576ac2c3e39bb59508e88dc9eb9b",
+    "rhythm_validation_core.py": "54481e02fe26a5ba3d78791385bace0372ca6386332332db310211ca5303e2f8",
+    "rhythm_validation_io.py": "f9826e06bdaac995c9cae0d6d986f6f2c4c0a253dd8e9f2556a9ba7bd6e3e0ab",
+    "rhythm_validation_report.py": "c46689af9d11b00c56d024d2dc0d34fe5ed75dd4ceca754c0dc513f734eaf157",
+    "validate_rhythms.py": "d866786a02be6e1b14d47b077b1db5bde17e85c87aea6fe037b1f83e40515268",
+    "build_rhythm_manifest.py": "9f54e68a55a6ae4801d61da65764ebcd32c365202e31cbfb71c9fb03bf8153d1"
+  },
+  "config_sha256": "c4277748464925f1533f23e35639b073512381c4afde124541d58ae86365a4f0",
+  "manifest_sha256": "1ecd3639e31aa3f333227c639ab0a7be474ebe25e5c6d0ccb454456fe58bb1b2",
+  "packages": {
+    "numpy": "2.0.2",
+    "scipy": "1.14.1",
+    "pandas": "2.3.3",
+    "matplotlib": "3.9.4",
+    "specparam": "2.0.0rc3"
+  }
+}

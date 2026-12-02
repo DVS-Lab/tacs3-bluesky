@@ -1,0 +1,22 @@
+{
+  "schema": "rhythm-recommendation-preview-v1",
+  "mode": "dry_run_only",
+  "subject": "G10150",
+  "session": "1",
+  "task": "sst",
+  "phase": "post",
+  "run": "20261028190349",
+  "estimand": "stop_success_beta_enhancement",
+  "candidate_frequency_hz": null,
+  "approved_stimulation_frequency_hz": null,
+  "fallback_option_hz": 20,
+  "requires_pi_approval": true,
+  "failure_reasons": [
+    "missing_explicit_behavior"
+  ],
+  "analysis_version": "offline-rhythm-validation-1.3",
+  "input_sha256": {
+    "eeg": "e143a6d33331708e7ef3e943e2246837ec048d6f2c27b90cfec8c18eaaf8f91f",
+    "metadata": "4092ac92427a27bc73f2ebf968e7b70d5a35abec3b8fd9d723d2f8c7d0dec890"
+  }
+}
