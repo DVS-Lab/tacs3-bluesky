@@ -14,8 +14,12 @@ from rhythm_validation_io import number
 
 
 def write_json(path, obj):
-    Path(path).write_text(json.dumps(obj, indent=2, allow_nan=False) + '\n', encoding='utf-8')
-
+    path = Path(path).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(obj, indent=2, allow_nan=False) + '\n',
+        encoding='utf-8'
+    )
 
 def plot_result(out, result, arrays, spec):
     import matplotlib

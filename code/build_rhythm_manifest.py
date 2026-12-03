@@ -147,6 +147,16 @@ def build(root, paths, historical):
         subject,session,task,phase=identity(m)
         event_candidates=behaviors[(subject,session,task,phase)]
         events=unique(event_candidates)
+        if not events:
+            print(f"\nBehavioral matching failed for: {Path(eeg).name}")
+            print(f"  Subject: {subject}")
+            print(f"  Session: {session}")
+            print(f"  Task: {task}")
+            print(f"  Phase: {phase}")
+            print(f"  Candidates: {event_candidates}")
+        else:
+            print(f"\nMatched EEG: {Path(eeg).name}")
+            print(f"Matched behavior: {Path(events).name}")
         metadata_candidates=infos[Path(eeg).stem]
         metadata=unique(metadata_candidates)
         reasons=[]
@@ -197,7 +207,26 @@ def build_inventory(root, ref='HEAD', historical=None, output_name=None):
 
     commit = git_output(root, 'rev-parse', '--verify', '--end-of-options',
                         ref + '^{commit}').decode('ascii').strip()
-    paths = git_paths(root, 'ls-tree', '-r', '--name-only', '-z', commit)
+    paths = git_paths(
+        root, 'ls-tree', '-r', '--name-only', '-z',
+        commit, '--',
+        'stimulation/stimulation-data/',
+        'stimulation/pre-stimulation-participant-responses/'
+    )
+
+    paths = [
+        p for p in paths
+        if (
+            p.startswith('stimulation/stimulation-data/')
+            and Path(p).suffix.lower() in {'.easy', '.info'}
+        ) or (
+            p.startswith('stimulation/pre-stimulation-participant-responses/')
+            and Path(p).suffix.lower() in {'.csv', '.tsv'}
+        )
+    ]
+    print(f"EEG files found: {sum(p.lower().endswith('.easy') for p in paths)}")
+    print(f"Metadata files found: {sum(p.lower().endswith('.info') for p in paths)}")
+    print(f"Behavioral files found: {sum(p.lower().endswith(('.csv', '.tsv')) for p in paths)}")
     changed = set(git_paths(root, 'diff', '--no-renames', '--name-only', '-z', commit, '--'))
     if any(p in changed and Path(p).suffix.lower() in {'.easy','.info','.csv','.tsv'} for p in paths):
         raise ValueError('Tracked source inputs differ from the requested Git revision. '

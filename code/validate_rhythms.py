@@ -66,7 +66,8 @@ def run(root, manifest_path, config_path, subject=None, output_name=None, replay
     results=[]
     for job in jobs:
         print(job['id'],flush=True)
-        recording_out=out/job['id'];recording_out.mkdir()
+        recording_out = (out / job['id']).resolve()
+        recording_out.mkdir(parents=True, exist_ok=True)
         replay_result=[]
         # Historical replays are separate from corrected inputs and never authorize them.
         if replay and job.get('eeg') and job.get('events'):
@@ -83,6 +84,8 @@ def run(root, manifest_path, config_path, subject=None, output_name=None, replay
         try:
             raw,t,fs,names,rows,clocks=load_pair(root,job,cfg['preprocessing'])
             clean,filtered,roi,refs,channel_qc=preprocess(raw,fs,names,cfg['preprocessing'])
+            print(f"Output directory: {recording_out}", flush=True)
+            print(f"Directory exists: {recording_out.is_dir()}", flush=True)
             write_json(recording_out/'channels.json',channel_qc)
             plot_channels(recording_out,channel_qc)
         except InputError as exc:
