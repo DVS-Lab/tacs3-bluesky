@@ -111,7 +111,7 @@ def run(root, manifest_path, config_path, subject=None, output_name=None, replay
                 result.update(assessed)
                 result['warnings']+=['software_timestamp_latency_unvalidated','sparse_frontal_montage_not_motor_cortex']
                 result['warnings'] += sorted({x['warning'] for x in logs if x.get('warning')})
-                result['warnings'].append('Fp1_proxy_artifact_thresholds_provisional_not_manual_EOG_validation')
+                result['warnings'].append('EOG_artifact_thresholds_provisional_not_manual_blink_validation')
                 plot_result(dest,result,arrays,spec)
                 pd.DataFrame({'frequency_hz':arrays['freqs'],
                               'change_db':arrays['trials'].mean(0) if len(epochs) else np.nan,

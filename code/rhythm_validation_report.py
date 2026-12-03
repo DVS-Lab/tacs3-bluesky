@@ -66,7 +66,11 @@ def plot_channels(out, qc):
     fig, ax = plt.subplots(figsize=(7,3.5),layout='constrained')
     names=list(qc)
     ax.bar(names,[qc[n]['bad_window_fraction'] for n in names],color=['#b64232' if qc[n]['bad'] else '#245b80' for n in names])
-    ax.set(ylabel='Fraction of flagged 2-second windows',ylim=(0,1),title='Channel QC before reference; Fp1 ocular only, EXT excluded')
+    ax.set(
+        ylabel='Fraction of flagged 2-second windows',
+        ylim=(0, 1),
+        title='Channel QC before reference; EXT/EOG1 ocular only'
+    )
     fig.savefig(out/'channel_qc.png',dpi=130);plt.close(fig)
 
 
