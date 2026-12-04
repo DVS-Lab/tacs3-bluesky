@@ -1,8 +1,37 @@
-# Artifact and frequency reliability audit — November 17, 2026
+# Artifact and frequency reliability audit
 
 For Windows review, start with [Test the PR with GitHub Desktop](#test-the-pr-with-github-desktop).
 
-## Recommendation
+## December 3 review of the combined CSV
+
+The draft PR supports offline EEG quality control. The current recordings do not support using this pipeline to select a stimulation frequency for a participant. The original GUI displays directions to the offline review. Rebuilding that GUI would package those directions.
+
+Avi’s combined CSV contained 391 rows. Of those, 359 represented analyses requested for 143 actual recordings. The other 32 marked task/phase combinations absent from the inventory. In that export 197 analyses finished with a scientific QC failure, 162 encountered an input or timing error, and none yielded an individualized frequency.
+
+Three changes affect how to interpret the next export.
+
+- **Which files enter the analysis.** New recordings and behavioral matches come from the acquisition folders. Historical inputs in the archive can restore a reviewed link only when the original filename and checksum agree. The inventory also checks the actual file bytes against Git. An older Windows checkout can keep converted line endings after switching branches. The documented recovery keeps that folder intact.
+- **Which signal screens for blinks.** Version 1.4 checks the cheek electrode labeled EXT or EOG1 first. If its signal is missing, ambiguous, flat, nonfinite or persistently noisy, the analysis checks Fp1. Both stay out of the scalp average reference. If neither is usable, retained trials can contribute descriptive spectra, but the frequency cannot pass. The CSV records the channel used and its quality. Estimating blink sensitivity still requires labeled native examples.
+- **What a batch result means.** In the combined CSV, `FAIL` means the analysis reached a scientific decision and the estimate did not qualify. `ERROR` identifies an input, timing or processing problem. `MISSING` marks an expected combination absent from this inventory. A plot or secondary-theta fit failure leaves a warning alongside the primary result. An unexpected primary analysis or required-write failure leaves its row in error and marks the batch incomplete. An interrupted batch can leave a partial CSV. Check `completion.json` before interpreting the totals.
+
+### Corrected cohort results
+
+The run at analysis commit `9fb9ba8` accounted for all 359 requested analyses across 143 recordings. Compared row for row with Avi’s CSV, 46 additional analyses reached a scientific QC decision. All 197 that previously reached a decision still did. The corrected totals are 243 scientific QC failures, 116 input or timing errors and zero individualized frequencies. The 32 missing-combination rows are separate. The batch reported zero unexpected processing errors. The recorded reasons for the 243 scientific failures break down as follows.
+
+- 101 had too few eligible trials before artifact screening.
+- 34 were limited by scalp-channel quality or retained trial count.
+- 10 had enough eligible trials but neither ocular channel could screen them.
+- 98 had sufficient usable data to test for a task-related rhythm, and no frequency met the reliability criteria.
+
+The 116 input or timing errors comprise 54 unresolved file matches or missing metadata, 40 clock, event-overlap or absent-timestamp errors, 13 identity or phase conflicts and nine missing event columns. The manifest has 123 complete sets of input paths. Having all paths does not guarantee usable timestamps or a correct identity. For follow-up, request the original visit record for the two conflicting Bandit phases and the original post-task behavior files for the newest visit. A blinded set of native blink labels is still needed to measure detection accuracy.
+
+The local regression suite passed all 116 tests. The locked repeat of the existing held-out synthetic benchmark recovered all 54 planted frequencies within tolerance and accepted zero of 81 unsuitable controls. That benchmark tests the frequency estimator on simulated epochs. It cannot establish the blink detector’s accuracy on participant recordings. The Windows and Linux validation jobs passed, including the live-checkout Windows review case. [Cross-platform checks](https://github.com/DVS-Lab/tacs3-bluesky/actions/runs/47250755959)
+
+On the 10034 review case, the Bandit-pre beta analysis used EXT and retained 115 of 120 response trials. The largest beta decrease occurred at 23 Hz. The recording lacked a reproducible spectral peak that would support reporting that value as the participant’s beta frequency. The SST stop-success event timestamps had insufficient overlap with EEG at both pre and post. Those two entries remain timing errors.
+
+The combined `ALL_<run>.csv` is under `validation_outputs/output/`. Its `recording_id` and `estimand` columns link each real row to the per-recording output. The run directory also holds `qc_summary.csv`, `provenance.json` and `completion.json`. Compare candidate and individualized frequency columns separately. A fixed fallback is a protocol option and carries no evidence about an individual rhythm.
+
+## November 17 results for version 1.3
 
 Use the offline validation workflow below to distinguish unresolved inputs, insufficient usable observations, and lack of a reproducible task-related rhythm. Do not use a band maximum/minimum, an alpha-minus-five proxy, or a fixed default as evidence of an individualized theta/beta frequency. A failed frequency estimate does not establish that the EEG is bad.
 
@@ -73,7 +102,15 @@ Another 203 unique EEG contents are excluded from this pre/post analysis. Import
    .\.venv-review\Scripts\python.exe .\code\validate_rhythms.py --from-checkout --subject 10034 --skip-legacy
    ```
 
-5. Open the **qc_summary.csv** path printed after **Review**. A completed run also contains `completion.json`. Inspect `qc`, `analysis_limiting_stage`, and `failure_reasons`. For the review case above, expect **4 recordings, 10 estimates, 0 passing**, matching the original audit. A completed run can report FAIL for every estimate. This means the recordings did not support an individualized frequency under these criteria. If the command stops before printing the summary path, report the command and the last terminal error.
+5. Open the **qc_summary.csv** path printed after **Review**. For 10034 expect four recordings and ten rows. Eight rows should say `FAIL` and two SST stop-success rows should say `ERROR` for low event/EEG overlap. The Bandit-pre response beta row should show `ocular_channel=EXT`, 115 retained of 120 eligible and an empty individualized frequency. A successful test has `completed: true` and `unexpected_errors: 0` in `completion.json`.
+
+**If the inventory reports changed input bytes on Windows**, keep the existing checkout and any local edits. Pull the updated PR branch in GitHub Desktop first. From its repository root, these PowerShell commands use the Git bundled with Desktop when needed and create a fresh sibling copy directly on the PR branch. Use an unused sibling folder name. The local clone uses the current copy as its source. Use GitHub Desktop in the original folder for future PR updates.
+
+```powershell
+$desktopGit = & .\.venv-review\Scripts\python.exe -c "import sys; sys.path.insert(0, 'code'); from build_rhythm_manifest import find_git; print(find_git())"
+& $desktopGit clone -c core.autocrlf=false --branch codex/artifact-reliability-audit . ..\tacs3-bluesky-byte-review
+.\.venv-review\Scripts\python.exe ..\tacs3-bluesky-byte-review\code\validate_rhythms.py --from-checkout --subject 10034 --skip-legacy
+```
 
 The validator uses Git from PATH or a standard Windows GitHub Desktop installation. The Git commands run locally. The default data revision is `HEAD` (the checked-out commit). Earlier examples used `--ref origin/main` to select the tracked **input files** for the historical audit. That option does not change branches or choose which Python code runs. The inventory checks the selected inputs against the files on disk and records the resolved commit in `inventory.json`.
 
@@ -90,7 +127,7 @@ Each recording has channel diagnostics when computable. Each estimate has a resu
 ## Script codebook
 
 - `code/build_rhythm_manifest.py`: inventory Git-tracked recordings and build explicit, hash-bound input pairs. It does not infer missing phase or timing.
-- `code/validate_rhythms.py`: entry point for QC, estimation, plots and `qc_summary.csv`.
+- `code/validate_rhythms.py`: entry point for QC, estimation, plots, `qc_summary.csv` and the combined progress CSV.
 - `code/rhythm_validation_io.py`: identities, units, channel metadata, clocks and event definitions.
 - `code/rhythm_validation_core.py`: filtering/reference, artifact screening, epoching and normalized time-frequency power.
 - `code/rhythm_validation_carrier.py`: spectral carrier identification and reliability/task-modulation checks.
