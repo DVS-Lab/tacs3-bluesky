@@ -1,6 +1,7 @@
 """Diagnostics and historical replay; no writes to experimental directories."""
 from __future__ import annotations
 
+import os
 import importlib.util
 import json
 from pathlib import Path
@@ -184,3 +185,224 @@ def summarize(out, results, fixture):
     for r in beta:
         lines.append(f"| {r['subject']} | {r['task']} | {r['phase']} | {r.get('n_retained',0)}/{r.get('n_eligible',0)} | {r.get('candidate_hz') or '—'} | {r['qc']} | {'; '.join(r['failure_reasons'])} |")
     (out/'README.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+
+
+def initialize_subject_results(jobs):
+    """Create placeholder rows for every scheduled analysis."""
+
+    rows = {}
+
+    for job in jobs:
+        estimands = (
+            [
+                'response_beta_erd',
+                'feedback_theta_enhancement'
+            ]
+            if job['task'] == 'bandit'
+            else [
+                'response_beta_erd',
+                'stop_success_beta_enhancement',
+                'stop_failure_beta_enhancement'
+            ]
+        )
+
+        for estimand in estimands:
+            key = (job['id'], estimand)
+
+            rows[key] = {
+                'subject': job['subject'],
+                'session': job['session'],
+                'task': job['task'],
+                'phase': job['phase'],
+                'run': job['run'],
+                'recording_id': job['id'],
+                'estimand': estimand,
+                'execution_status': 'NOT_RUN',
+                'qc': None,
+                'candidate_hz': None,
+                'individualized_frequency_hz': None,
+                'failure_reasons': [],
+                'error_message': None,
+                'eeg_file': job.get('eeg'),
+                'behavior_file': job.get('events'),
+                'metadata_file': job.get('metadata')
+            }
+
+    # Include missing task/phase combinations for observed sessions.
+    sessions = {
+        (job['subject'], job['session'])
+        for job in jobs
+    }
+
+    available = {
+        (
+            job['subject'],
+            job['session'],
+            job['task'],
+            job['phase']
+        )
+        for job in jobs
+    }
+
+    for subject, session in sessions:
+        for task in ('bandit', 'sst'):
+            for phase in ('pre', 'post'):
+
+                if (subject, session, task, phase) in available:
+                    continue
+
+                estimands = (
+                    [
+                        'response_beta_erd',
+                        'feedback_theta_enhancement'
+                    ]
+                    if task == 'bandit'
+                    else [
+                        'response_beta_erd',
+                        'stop_success_beta_enhancement',
+                        'stop_failure_beta_enhancement'
+                    ]
+                )
+
+                recording_id = (
+                    f'{subject}_ses-{session}_{task}_{phase}_missing'
+                )
+
+                for estimand in estimands:
+                    rows[(recording_id, estimand)] = {
+                        'subject': subject,
+                        'session': session,
+                        'task': task,
+                        'phase': phase,
+                        'recording_id': recording_id,
+                        'estimand': estimand,
+                        'execution_status': 'MISSING',
+                        'qc': None,
+                        'failure_reasons': [
+                            'no_recording_in_manifest'
+                        ]
+                    }
+
+    return rows
+
+
+def write_subject_csv(path, rows):
+    """Atomically update the cumulative validation CSV."""
+
+    path = Path(path).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    columns = [
+        'subject',
+        'session',
+        'task',
+        'phase',
+        'run',
+        'recording_id',
+        'estimand',
+
+        # Primary results
+        'execution_status',
+        'qc',
+        'status',
+        'reliable',
+        'individualized_frequency_hz',
+        'candidate_hz',
+        'contrast_extremum_hz_descriptive',
+        'absolute_peak_hz',
+        'effect_db',
+        'prominence_db',
+        'width_hz',
+
+        # Data quality
+        'n_eligible',
+        'n_retained',
+        'retention_fraction',
+        'retention_pct',
+        'exclusions',
+        'roi_channels',
+        'reference_channels',
+
+        # Reliability
+        'bootstrap_detection_fraction',
+        'bootstrap_ci_hz',
+        'selective_modulation_fraction',
+        'splits',
+
+        # Failure diagnostics
+        'analysis_limiting_stage',
+        'failure_reasons',
+        'data_adequacy_reasons',
+        'target_identifiability_reasons',
+        'error_message',
+        'warnings',
+
+        # Additional results
+        'secondary_theta',
+        'timestamp_diagnostics',
+        'resolution',
+        'resolution_psd',
+        'estimator',
+        'fallback_option_hz',
+
+        # Provenance
+        'eeg_file',
+        'behavior_file',
+        'metadata_file',
+        'input_sha256',
+        'analysis_version',
+        'config_sha256',
+        'power_normalization',
+        'intended_use',
+        'approved_stimulation_frequency_hz'
+    ]
+
+    records = []
+
+    for row in rows.values():
+        record = dict(row)
+
+        retention = record.get('retention_fraction')
+
+        record['retention_pct'] = (
+            100 * retention
+            if retention is not None
+            else None
+        )
+
+        # Preserve additional fields returned by the estimator.
+        for key, value in record.items():
+            if isinstance(value, (dict, list, tuple)):
+                record[key] = json.dumps(
+                    value,
+                    default=str
+                )
+
+        records.append(record)
+
+    frame = pd.DataFrame(records)
+
+    # Include every standard column, even if no results exist yet.
+    for column in columns:
+        if column not in frame.columns:
+            frame[column] = None
+
+    extra_columns = [
+        c for c in frame.columns
+        if c not in columns
+    ]
+
+    frame = frame[columns + extra_columns]
+
+    frame = frame.sort_values(
+        ['subject', 'session', 'task', 'phase', 'estimand'],
+        key=lambda x: x.astype(str)
+    )
+
+    # Write to a temporary file first so an interrupted write
+    # does not corrupt the previous CSV.
+    temp_path = path.with_suffix('.csv.tmp')
+
+    frame.to_csv(temp_path, index=False)
+
+    os.replace(temp_path, path)
