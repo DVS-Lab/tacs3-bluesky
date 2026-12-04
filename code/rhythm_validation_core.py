@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
@@ -11,12 +12,45 @@ POWER_NORMALIZATION = 'per_trial_meanlogratio'
 OCULAR_CHANNELS = {'EXT', 'EOG1'}
 
 
-def ocular_channel_index(names):
-    return next(
-        (i for i, name in enumerate(names)
-         if name.upper() in OCULAR_CHANNELS),
-        None
-    )
+@dataclass(frozen=True)
+class OcularSource:
+    index: int | None
+    status: str
+    cheek_quality: str
+    fp1_quality: str
+
+
+def bad_window_fraction(x, n, cfg):
+    windows = [x[j:j+n] for j in range(0, len(x)-n+1, n)]
+    bad = [np.std(w) < cfg['flat_std_uv'] or np.ptp(w) > cfg['epoch_ptp_uv'] or
+           np.max(np.abs(np.diff(w))) > cfg['step_uv'] for w in windows]
+    return float(np.mean(bad)) if bad else 1.0
+
+
+def select_ocular_source(filtered, fs, names, cfg, raw=None):
+    """Prefer a usable labeled cheek, with Fp1 as the frontal fallback."""
+    def check(labels):
+        indices = [i for i, name in enumerate(names) if name.strip().upper() in labels]
+        if len(indices) != 1:
+            return None, 'ambiguous_labels' if indices else 'missing'
+        i = indices[0]
+        channel = filtered[:, i]
+        if not np.isfinite(channel).all() or (raw is not None and not np.isfinite(raw[:, i]).all()):
+            return None, 'nonfinite'
+        if np.std(channel) < cfg['flat_std_uv']:
+            return None, 'flat'
+        n = round(cfg['channel_window_sec'] * fs)
+        if bad_window_fraction(channel, n, cfg) > cfg['max_bad_window_fraction']:
+            return None, 'excess_bad_windows'
+        return i, 'usable'
+
+    index, cheek_quality = check(OCULAR_CHANNELS)
+    if index is not None:
+        return OcularSource(index, 'EOG_screened', cheek_quality, 'not_needed')
+    index, fp1_quality = check({'FP1'})
+    status = 'Fp1_proxy_screened' if index is not None else 'unavailable_no_usable_ocular_channel'
+    return OcularSource(index, status, cheek_quality, fp1_quality)
+
 
 def mask(times, window):
     return (times >= window[0] - 1e-8) & (times < window[1] - 1e-8)
@@ -25,13 +59,13 @@ def mask(times, window):
 def preprocess(data, fs, names, cfg):
     """Detect bad channels before reference; use a prespecified non-ocular reference.
 
-    Fp1 is an ocular diagnostic, EXT is not a scalp reference. No interpolation.
+    The cheek and Fp1 are reserved for ocular diagnostics. No interpolation.
     Bad channels are never allowed into the reference or the analysis ROI.
     """
     n = int(round(cfg['channel_window_sec'] * fs))
     sos = signal.butter(cfg['filter_order'], [cfg['highpass_hz'], cfg['lowpass_hz']],
                         btype='bandpass', fs=fs, output='sos')
-    filtered = signal.sosfiltfilt(sos, np.nan_to_num(data), axis=0)
+    filtered = signal.sosfiltfilt(sos, np.nan_to_num(data, posinf=0.0, neginf=0.0), axis=0)
     qc = {}
     good = []
     for i, name in enumerate(names):
@@ -41,17 +75,15 @@ def preprocess(data, fs, names, cfg):
             reasons.append('nonfinite')
             frac = 1.0
         else:
-            windows = [filtered[j:j+n, i] for j in range(0, len(x) - n + 1, n)]
-            bad = [np.std(w) < cfg['flat_std_uv'] or np.ptp(w) > cfg['epoch_ptp_uv'] or
-                   np.max(np.abs(np.diff(w))) > cfg['step_uv'] for w in windows]
-            frac = float(np.mean(bad)) if bad else 1.0
+            frac = bad_window_fraction(filtered[:, i], n, cfg)
             if np.std(x) < cfg['flat_std_uv']:
                 reasons.append('flat')
             if frac > cfg['max_bad_window_fraction']:
                 reasons.append('excess_bad_windows')
-            if name.upper() in OCULAR_CHANNELS:
-                reasons.append('external_channel_not_scalp')
-        if not reasons:
+        label = name.strip().upper()
+        if label in OCULAR_CHANNELS:
+            reasons.append('external_channel_not_scalp')
+        if not reasons and label != 'FP1':
             good.append(i)
         # Raw diagnostics stay visible even when the high-pass successfully
         # removes a smooth trend. A large raw trend is not itself a rejection.
@@ -63,7 +95,7 @@ def preprocess(data, fs, names, cfg):
         slopes = [abs(np.dot(w-w.mean(), coordinate)/slope_denom)
                   for w in raw_windows if np.isfinite(w).all()]
         qc[name] = dict(bad=bool(reasons), reasons=reasons, bad_window_fraction=frac,
-                        raw_std_uv=number(np.std(x)), role='ocular_only' if name.upper() in OCULAR_CHANNELS else 'scalp',
+                        raw_std_uv=number(np.std(x)), role='ocular_only' if label in OCULAR_CHANNELS or label == 'FP1' else 'scalp',
                         raw_window_ptp_p95_uv=number(np.percentile(raw_ptp, 95)) if raw_ptp else None,
                         filtered_window_ptp_p95_uv=number(np.percentile(filtered_ptp, 95)) if filtered_ptp else None,
                         raw_window_abs_slope_p95_uv_per_sec=number(np.percentile(slopes, 95)) if slopes else None,
@@ -79,36 +111,20 @@ def preprocess(data, fs, names, cfg):
     return clean, filtered, roi, refs, qc
 
 
-def ocular_screen(clean, filtered, fs, names, roi, cfg, raw=None):
-    """Detect ocular deflections using EXT/EOG1 and inspect ROI spread.
+def ocular_screen(clean, filtered, fs, names, roi, cfg, raw=None, source=None):
+    """Detect provisional ocular events and inspect their spread into the ROI.
 
-    Thresholds are provisional engineering screens, not a validated
-    blink classifier. Use unreferenced EOG for detection and
-    referenced EEG for assessing spread into the ROI.
+    Detect on the selected channel before software rereferencing and measure
+    spread on the referenced EEG. These events lack manual blink calibration.
     """
-    ocular = ocular_channel_index(names)
-
-    if ocular is None:
-        return [], None, 'unavailable_no_EOG_channel'
-
+    if source is None:
+        source = select_ocular_source(filtered, fs, names, cfg, raw)
     if not roi:
         return [], None, 'unavailable_no_roi'
-
-    if raw is not None and not np.isfinite(raw[:, ocular]).all():
-        return [], None, 'unavailable_nonfinite_EOG'
-
-    if np.std(filtered[:, ocular]) < cfg['flat_std_uv']:
-        return [], None, 'unavailable_flat_EOG'
-    n = round(cfg['channel_window_sec']*fs)
-    windows = [filtered[j:j+n, ocular] for j in range(0, len(filtered)-n+1, n)]
-    bad = [np.std(w)<cfg['flat_std_uv'] or np.ptp(w)>cfg['epoch_ptp_uv'] or
-           np.max(np.abs(np.diff(w)))>cfg['step_uv'] for w in windows]
-    quality = (
-        'poor_quality_EOG'
-        if not bad or np.mean(bad) > cfg['max_bad_window_fraction']
-        else 'EOG_screened')
+    if source.index is None:
+        return [], None, source.status
     sos = signal.butter(2, cfg.get('ocular_lowpass_hz', 10.0), btype='lowpass', fs=fs, output='sos')
-    fp = signal.sosfiltfilt(sos, filtered[:, ocular])
+    fp = signal.sosfiltfilt(sos, filtered[:, source.index])
     regional = signal.sosfiltfilt(sos, clean[:, roi], axis=0)
     centered = fp - np.median(fp)
     robust_sd = 1.4826*np.median(np.abs(centered))
@@ -129,10 +145,10 @@ def ocular_screen(clean, filtered, fs, names, roi, cfg, raw=None):
                     spread.append(names[channel])
         events.append(dict(sample=int(peak), start=start, stop=stop,
                            peak_uv=float(abs(centered[peak])), roi_spread_channels=spread))
-    return events, float(threshold), quality
+    return events, float(threshold), source.status
 
 
-def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=None):
+def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=None, ocular_source=None):
     times = np.arange(round((spec['epoch_sec'][1] - spec['epoch_sec'][0]) * fs)) / fs + spec['epoch_sec'][0]
     # Both ends must be beyond the actual five-sigma wavelet support.
     half = 5 * spec['cycles'] / (2 * np.pi * spec['grid_hz'][0])
@@ -140,13 +156,19 @@ def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=No
         if window[0] - half < times[0] or window[1] + half > times[-1] + 1 / fs:
             raise InputError('insufficient_real_data_wavelet_padding')
     epochs = []
-    ocular = ocular_channel_index(names)
     if raw is not None and raw.shape != clean.shape:
         raise InputError('raw_diagnostic_shape_mismatch')
-    ocular_events, ocular_threshold, ocular_status = ocular_screen(clean, filtered, fs, names, roi, cfg, raw=raw)
+    if ocular_source is None:
+        ocular_source = select_ocular_source(filtered, fs, names, cfg, raw)
+    ocular = ocular_source.index
+    ocular_events, ocular_threshold, ocular_status = ocular_screen(clean, filtered, fs, names, roi, cfg, raw, ocular_source)
     for log in logs:
         if not log['eligible'] or log['reason']:
             continue
+        log.update(ocular_screen_status=ocular_status,
+                   ocular_channel=names[ocular] if ocular is not None else None,
+                   ocular_cheek_quality=ocular_source.cheek_quality,
+                   ocular_fp1_quality=ocular_source.fp1_quality)
         event = log['event_sec']
         center = int(np.searchsorted(t, event))
         center = min(center, len(t) - 1)
@@ -165,8 +187,7 @@ def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=No
             reason = 'insufficient_roi_channels'
         else:
             ep = clean[start:stop, roi].T
-            log['ocular_screen_status'] = ocular_status
-            if ocular_status != 'EOG_screened':
+            if ocular_source.index is None:
                 log['warning'] = ocular_status
             if raw is not None:
                 channels = sorted(set(roi+refs))
@@ -192,7 +213,6 @@ def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=No
                     if x['start'] < stop and x['stop'] > start
                 ]
 
-                log['ocular_channel'] = names[ocular]
                 log['ocular_local_event_count'] = len(local)
                 log['ocular_detection_threshold_uv'] = ocular_threshold
 
@@ -203,24 +223,28 @@ def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=No
                     })
                 )
 
+                no_spread_warning = ('fp1_artifact_without_detected_roi_spread' if ocular_status == 'Fp1_proxy_screened'
+                                     else 'eog_artifact_without_detected_roi_spread')
                 if log['ocular_local_spread_channels']:
                     reason = 'ocular_artifact_spreads_to_roi'
                 elif local:
-                    log['warning'] = 'eog_artifact_without_detected_roi_spread'
+                    log['warning'] = no_spread_warning
 
                 eog = filtered[start:stop, ocular]
-                log['eog_ptp_uv'] = float(np.ptp(eog))
+                ptp_uv = float(np.ptp(eog))
+                log['ocular_ptp_uv'] = ptp_uv
+                log['fp1_ptp_uv' if ocular_status == 'Fp1_proxy_screened' else 'eog_ptp_uv'] = ptp_uv
 
-                if np.ptp(eog) > cfg['epoch_ptp_uv']:
+                if ptp_uv > cfg['epoch_ptp_uv']:
                     correlations = [
                         abs(np.corrcoef(eog, clean[start:stop, i])[0, 1])
-                        for i in roi
+                        for i in roi if np.std(clean[start:stop, i]) > 1e-12
                     ]
 
-                    if np.nanmax(correlations) > cfg['ocular_correlation']:
+                    if any(r > cfg['ocular_correlation'] for r in correlations):
                         reason = 'ocular_artifact_spreads_to_roi'
                     elif not reason:
-                        log['warning'] = 'eog_artifact_without_detected_roi_spread'
+                        log['warning'] = no_spread_warning
 
             if not reason:
                 epochs.append(ep)
@@ -382,14 +406,20 @@ def assess(freqs, trials, absolute, spec, cfg, n_eligible, n_roi):
 
 
 def estimate(clean, filtered, timestamps, fs, names, roi, refs, logs, spec, config, raw=None):
-    epochs, times, logs = epoch_data(clean, filtered, timestamps, fs, names, roi, refs, logs, spec, config['preprocessing'], raw=raw)
+    source = select_ocular_source(filtered, fs, names, config['preprocessing'], raw)
+    epochs, times, logs = epoch_data(clean, filtered, timestamps, fs, names, roi, refs, logs, spec,
+                                     config['preprocessing'], raw=raw, ocular_source=source)
     freqs, trials, base, active, plot_times, tf = spectra(epochs, times, fs, spec)
     absolute = base if spec['direction'] < 0 else active
     from rhythm_validation_carrier import carrier_spectra, assess_carrier, temporal_carrier_spectra
     psd_freqs, psds = carrier_spectra(epochs, fs, spec)
     result = assess_carrier(freqs, trials, base, active, psd_freqs, psds, spec, config,
                             sum(x['eligible'] for x in logs), len(roi),
-                            temporal=temporal_carrier_spectra(epochs, fs, spec))
+                            temporal=temporal_carrier_spectra(epochs, fs, spec),
+                            ocular_screen_available=source.index is not None)
+    result.update(ocular_screen_status=source.status if roi else 'unavailable_no_roi',
+                  ocular_channel=names[source.index] if source.index is not None else None,
+                  ocular_cheek_quality=source.cheek_quality, ocular_fp1_quality=source.fp1_quality)
     result['contrast_extremum_hz_descriptive'] = None
     if len(trials):
         band_idx = np.flatnonzero((freqs >= spec['band_hz'][0]) & (freqs <= spec['band_hz'][1]))

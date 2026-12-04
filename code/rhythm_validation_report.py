@@ -70,7 +70,7 @@ def plot_channels(out, qc):
     ax.set(
         ylabel='Fraction of flagged 2-second windows',
         ylim=(0, 1),
-        title='Channel QC before reference; EXT/EOG1 ocular only'
+        title='Channel quality before scalp rereferencing'
     )
     fig.savefig(out/'channel_qc.png',dpi=130);plt.close(fig)
 
@@ -145,11 +145,12 @@ def theta_secondary(epochs, times, fs, clean, names, channel_qc, cfg):
 
 
 def summarize(out, results, fixture):
-    columns=['recording_id','subject','session','task','phase','run','estimand','analysis_version','power_normalization','qc','status','candidate_hz',
+    columns=['recording_id','subject','session','task','phase','run','estimand','analysis_version','power_normalization','execution_status','qc','status','candidate_hz',
              'individualized_frequency_hz','effect_db','n_eligible','n_retained','retention_fraction',
              'bootstrap_detection_fraction','bootstrap_ci_hz','roi_channels','failure_reasons','warnings',
              'estimator','contrast_extremum_hz_descriptive','selective_modulation_fraction',
-             'data_adequacy_reasons','target_identifiability_reasons','analysis_limiting_stage']
+             'data_adequacy_reasons','target_identifiability_reasons','analysis_limiting_stage',
+             'ocular_screen_status','ocular_channel','ocular_cheek_quality','ocular_fp1_quality','error_message']
     rows=[{key:json.dumps(r.get(key)) if isinstance(r.get(key),(dict,list)) else r.get(key) for key in columns} for r in results]
     pd.DataFrame(rows,columns=columns).to_csv(out/'qc_summary.csv',index=False)
     beta=[r for r in results if r['estimand']=='response_beta_erd']
@@ -187,26 +188,21 @@ def summarize(out, results, fixture):
     (out/'README.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
 
 
+def task_estimands(task):
+    if task == 'bandit':
+        return ('response_beta_erd', 'feedback_theta_enhancement')
+    if task == 'sst':
+        return ('response_beta_erd', 'stop_success_beta_enhancement', 'stop_failure_beta_enhancement')
+    raise ValueError(f'Unsupported task {task!r}')
+
+
 def initialize_subject_results(jobs):
     """Create placeholder rows for every scheduled analysis."""
 
     rows = {}
 
     for job in jobs:
-        estimands = (
-            [
-                'response_beta_erd',
-                'feedback_theta_enhancement'
-            ]
-            if job['task'] == 'bandit'
-            else [
-                'response_beta_erd',
-                'stop_success_beta_enhancement',
-                'stop_failure_beta_enhancement'
-            ]
-        )
-
-        for estimand in estimands:
+        for estimand in task_estimands(job['task']):
             key = (job['id'], estimand)
 
             rows[key] = {
@@ -251,24 +247,11 @@ def initialize_subject_results(jobs):
                 if (subject, session, task, phase) in available:
                     continue
 
-                estimands = (
-                    [
-                        'response_beta_erd',
-                        'feedback_theta_enhancement'
-                    ]
-                    if task == 'bandit'
-                    else [
-                        'response_beta_erd',
-                        'stop_success_beta_enhancement',
-                        'stop_failure_beta_enhancement'
-                    ]
-                )
-
                 recording_id = (
                     f'{subject}_ses-{session}_{task}_{phase}_missing'
                 )
 
-                for estimand in estimands:
+                for estimand in task_estimands(task):
                     rows[(recording_id, estimand)] = {
                         'subject': subject,
                         'session': session,
@@ -322,6 +305,10 @@ def write_subject_csv(path, rows):
         'exclusions',
         'roi_channels',
         'reference_channels',
+        'ocular_channel',
+        'ocular_screen_status',
+        'ocular_cheek_quality',
+        'ocular_fp1_quality',
 
         # Reliability
         'bootstrap_detection_fraction',

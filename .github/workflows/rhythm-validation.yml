@@ -1,5 +1,7 @@
 name: Offline rhythm validation
 on:
+  push:
+    branches: ['codex/artifact-reliability-audit']
   pull_request:
     paths:
       - 'code/**'
@@ -31,6 +33,16 @@ jobs:
           python code/validate_rhythms.py --from-checkout --subject 10034 --skip-legacy --output-name review_ci > $null
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $rows = @(Import-Csv validation_outputs/review_ci/qc_summary.csv)
-          if ($rows.Count -ne 10 -or @($rows | Where-Object { [int]$_.n_retained -gt 0 }).Count -eq 0) {
-            throw "Expected 10 offline estimates and at least one estimate with retained trials."
+          $beta = @($rows | Where-Object { $_.task -eq 'bandit' -and $_.phase -eq 'pre' -and $_.estimand -eq 'response_beta_erd' })
+          $errors = @($rows | Where-Object { $_.execution_status -eq 'ERROR' })
+          $qcFailures = @($rows | Where-Object { $_.execution_status -eq 'FAIL' })
+          $completion = Get-Content validation_outputs/review_ci/completion.json -Raw | ConvertFrom-Json
+          if (!$completion.completed -or $rows.Count -ne 10 -or $errors.Count -ne 2 -or $qcFailures.Count -ne 8) {
+            throw "Expected 8 scientific QC failures and 2 timing errors on the 10034 review."
+          }
+          if ($beta.Count -ne 1 -or $beta[0].ocular_channel -ne 'EXT' -or $beta[0].n_retained -ne '115' -or $beta[0].individualized_frequency_hz) {
+            throw "Expected the cheek screen, 115 retained Bandit-pre responses and an empty individualized frequency."
+          }
+          if (@($errors | Where-Object { $_.error_message -ne 'event_recording_overlap_below_threshold' }).Count) {
+            throw "Unexpected input errors on the review recordings."
           }

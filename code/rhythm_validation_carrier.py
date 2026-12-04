@@ -103,7 +103,7 @@ def modulation(freq, freqs, trials, base, active, spec):
     return effect, float(selective) if selective is not None else None
 
 
-def assess_carrier(freqs, trials, base, active, psd_freqs, psds, spec, cfg, n_eligible, n_roi, temporal=None):
+def assess_carrier(freqs, trials, base, active, psd_freqs, psds, spec, cfg, n_eligible, n_roi, temporal=None, ocular_screen_available=True):
     n = len(trials)
     theta = spec['band_hz'][1] <= 8
     policy = {**cfg['carrier_estimation']['common'], **cfg['carrier_estimation']['theta' if theta else 'beta']}
@@ -124,6 +124,7 @@ def assess_carrier(freqs, trials, base, active, psd_freqs, psds, spec, cfg, n_el
     found = evaluate(np.arange(n))
     reasons = list(found['reasons']); retention = n/n_eligible if n_eligible else 0
     data_reasons = []
+    if not ocular_screen_available: data_reasons.append('ocular_screen_unavailable')
     if n < thresholds['min_epochs']: data_reasons.append('insufficient_epochs')
     if retention < thresholds['min_retention']: data_reasons.append('low_retention')
     if n_roi < cfg['preprocessing']['min_roi_channels']: data_reasons.append('insufficient_roi_channels')

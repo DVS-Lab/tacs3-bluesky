@@ -2,20 +2,15 @@
 """Reproducible offline pilot validation. Never generates stimulation protocols."""
 from __future__ import annotations
 
-import traceback
-from rhythm_validation_report import (
-    initialize_subject_results,
-    write_subject_csv
-)
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
-import hashlib
 import importlib.metadata
 import json
 import os
 from pathlib import Path
 import platform
-import sys
+import traceback
 
 import numpy as np
 import pandas as pd
@@ -23,7 +18,8 @@ import pandas as pd
 import build_rhythm_manifest as inventory
 from rhythm_validation_io import InputError, alignment_qc, load_pair, resolve, select_events, sha256, validate_identity
 from rhythm_validation_core import POWER_NORMALIZATION, estimate, preprocess, preview
-from rhythm_validation_report import legacy_replay, plot_channels, plot_result, summarize, theta_secondary, write_json
+from rhythm_validation_report import (initialize_subject_results, legacy_replay, plot_channels, plot_result,
+                                     summarize, task_estimands, theta_secondary, write_json, write_subject_csv)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -45,6 +41,177 @@ def fixture_values(root):
 
 
 
+def mark_error(row, exc):
+    traceback.print_exception(type(exc), exc, exc.__traceback__)
+    row.update(execution_status='ERROR', qc='FAIL', reliable=False,
+               status='analysis_error', analysis_limiting_stage='unexpected_analysis_error',
+               candidate_hz=None, individualized_frequency_hz=None, approved_stimulation_frequency_hz=None,
+               error_message=f'{type(exc).__name__}: {exc}', failure_reasons=['unexpected_analysis_error'])
+
+
+def optional_diagnostic(warnings, name, function, *args):
+    """Record a failed diagnostic without losing the primary estimate."""
+    try:
+        return function(*args)
+    except Exception as exc:
+        warning = f'{name}_failed: {type(exc).__name__}: {exc}'
+        warnings.append(warning)
+        print(warning, flush=True)
+        return None
+
+
+def evaluate_estimand(job, estimand, cfg, cfg_hash, recording_out, replay_result,
+                      recording_warnings, failure, inputs):
+    spec = cfg['estimands'][estimand]
+
+    result = {k: job[k] for k in ('subject', 'session', 'task', 'phase', 'run')}
+    result.update(recording_id=job['id'], estimand=estimand, analysis_version=cfg['analysis_version'],
+                  config_sha256=cfg_hash, power_normalization=POWER_NORMALIZATION,
+                  input_paths={k: job.get(k) for k in ('eeg', 'events', 'metadata')},
+                  input_sha256=job['sha256'], intended_use='offline_validation_only',
+                  approved_stimulation_frequency_hz=None,
+                  legacy_reproduction=replay_result if estimand == 'response_beta_erd' else [])
+    dest = recording_out / estimand
+    dest.mkdir()
+    logs = []
+
+    try:
+        if failure is not None:
+            raise failure
+        (raw, t, fs, names, rows, clocks), (clean, filtered, roi, refs, channel_qc) = inputs
+        result['timestamp_diagnostics'] = clocks
+        logs = select_events(rows, job['task'], estimand, job['clock_domain'], job)
+        result['timestamp_diagnostics'] = {**clocks, **alignment_qc(logs, rows, t, cfg['preprocessing'])}
+        assessed, arrays, epochs, times = estimate(clean, filtered, t, fs, names, roi, refs, logs,
+                                                    spec, cfg, raw=raw)
+        result.update(assessed)
+        result['warnings'] += [
+            'software_timestamp_latency_unvalidated',
+            'sparse_frontal_montage_not_motor_cortex'
+        ]
+
+        result['warnings'] += sorted({
+            x['warning']
+            for x in logs
+            if x.get('warning')
+        })
+
+        result['warnings'].append(
+            'EOG_artifact_thresholds_provisional_not_manual_blink_validation'
+        )
+
+        optional_diagnostic(result['warnings'], 'spectrum_plot', plot_result, dest, result, arrays, spec)
+
+        pd.DataFrame({
+            'frequency_hz': arrays['freqs'],
+            'change_db': arrays['trials'].mean(0) if len(epochs) else np.nan,
+            'baseline_power_uv2': arrays['base'].mean(0) if len(epochs) else np.nan,
+            'analysis_power_uv2': arrays['active'].mean(0) if len(epochs) else np.nan,
+        }).to_csv(dest / 'spectrum.csv', index=False)
+        pd.DataFrame({
+            'frequency_hz': arrays['psd_freqs'],
+            'power_uv2_per_hz': arrays['psds'].mean(0) if len(epochs) else np.nan,
+        }).to_csv(dest / 'carrier_spectrum.csv', index=False)
+
+        if estimand == 'feedback_theta_enhancement':
+            result['secondary_theta'] = optional_diagnostic(
+                result['warnings'], 'secondary_theta', theta_secondary, epochs, times, fs,
+                clean, names, channel_qc, cfg['theta_secondary'])
+
+    except InputError as exc:
+        result['timestamp_diagnostics'] = {
+            **result.get('timestamp_diagnostics', {}),
+            **exc.diagnostics
+        }
+
+        result.update(
+            reliable=False,
+            qc='FAIL',
+            status='unreliable_no_individualized_frequency',
+            candidate_hz=None,
+            individualized_frequency_hz=None,
+            effect_db=None,
+            fallback_option_hz=spec['fallback_option_hz'],
+            n_eligible=sum(x['eligible'] for x in logs),
+            n_retained=0,
+            retention_fraction=0,
+            failure_reasons=[str(exc)],
+            warnings=[]
+        )
+
+        for log in logs:
+            if log['eligible']:
+                log['reason'] = str(exc)
+
+    if not result.get('estimator'):
+        result['analysis_limiting_stage'] = (
+            'too_few_eligible_trials_before_artifact_screening'
+            if result['failure_reasons'] == ['no_eligible_events']
+            else 'input_or_timing_unresolved'
+        )
+
+    elif result['n_eligible'] < cfg['reliability']['min_epochs']:
+        result['analysis_limiting_stage'] = (
+            'too_few_eligible_trials_before_artifact_screening'
+        )
+
+    elif 'ocular_screen_unavailable' in result.get('data_adequacy_reasons', []):
+        result['analysis_limiting_stage'] = 'ocular_screen_unavailable'
+
+    elif result.get('data_adequacy_reasons'):
+        result['analysis_limiting_stage'] = (
+            'channel_or_retained_trial_yield_limited'
+        )
+
+    else:
+        result['analysis_limiting_stage'] = (
+            'candidate_passes_provisional_checks'
+            if result['reliable']
+            else 'no_qualified_task_related_carrier'
+        )
+
+    result['warnings'].extend(recording_warnings)
+
+    if failure:
+        execution_status = 'ERROR'
+        result['error_message'] = str(failure)
+
+    elif result.get('analysis_limiting_stage') == 'input_or_timing_unresolved':
+        execution_status = 'ERROR'
+        result['error_message'] = '; '.join(
+            result.get('failure_reasons', [])
+        )
+
+    elif result.get('reliable'):
+        execution_status = 'PASS'
+
+    else:
+        execution_status = 'FAIL'
+
+    result['execution_status'] = execution_status
+
+    if logs:
+        pd.DataFrame(logs).to_csv(
+            dest / 'events.csv',
+            index=False
+        )
+
+    write_json(
+        dest / 'recommendation_preview.json',
+        preview(result)
+    )
+
+    write_json(dest / 'result.json', result)
+
+    print(
+        f"  {estimand}: {execution_status} "
+        f"{result['n_retained']}/{result['n_eligible']} "
+        f"{','.join(result['failure_reasons'])}",
+        flush=True
+    )
+    return result
+
+
 def run(root, manifest_path, config_path, subject=None, output_name=None, replay=True):
     cfg = json.loads(config_path.read_text())
     manifest = json.loads(manifest_path.read_text())
@@ -62,6 +229,8 @@ def run(root, manifest_path, config_path, subject=None, output_name=None, replay
     if len(ids) != len(set(ids)):
         raise InputError('duplicate_manifest_recording_id')
 
+    if any(not name or Path(name).name != name or name in {'.', '..'} for name in ids):
+        raise InputError('recording_id_must_be_a_single_directory_name')
     out = create_output(root, output_name)
 
     # Initialize cumulative subject results CSV.
@@ -133,16 +302,18 @@ def run(root, manifest_path, config_path, subject=None, output_name=None, replay
 
     write_json(out / 'provenance.json', provenance)
 
-    results = []
+    run_warnings = []
+    unexpected_errors = 0
 
     for job in jobs:
         try:
             print(job['id'], flush=True)
 
-            recording_out = (out / job['id']).resolve()
-            recording_out.mkdir(parents=True, exist_ok=True)
+            recording_out = out / job['id']
+            recording_out.mkdir()
 
             replay_result = []
+            recording_warnings = []
 
             # Historical replays are separate from corrected
             # inputs and never authorize them.
@@ -163,8 +334,9 @@ def run(root, manifest_path, config_path, subject=None, output_name=None, replay
                     validate_identity(job, behavior)
                     replay_result = legacy_replay(root, job)
 
-                except (InputError, ValueError, KeyError, OSError) as exc:
+                except Exception as exc:
                     replay_result = [dict(error=str(exc))]
+                    recording_warnings.append(f'legacy_replay_failed: {type(exc).__name__}: {exc}')
 
                 write_json(
                     recording_out / 'legacy_reproduction.json',
@@ -172,55 +344,26 @@ def run(root, manifest_path, config_path, subject=None, output_name=None, replay
                 )
 
             failure = None
+            inputs = None
 
             try:
-                raw, t, fs, names, rows, clocks = load_pair(
-                    root,
-                    job,
-                    cfg['preprocessing']
-                )
-
-                clean, filtered, roi, refs, channel_qc = preprocess(
-                    raw,
-                    fs,
-                    names,
-                    cfg['preprocessing']
-                )
-
-                print(
-                    f'Output directory: {recording_out}',
-                    flush=True
-                )
-
-                print(
-                    f'Directory exists: {recording_out.is_dir()}',
-                    flush=True
-                )
+                pair = load_pair(root, job, cfg['preprocessing'])
+                raw, _, fs, names, _, _ = pair
+                processed = preprocess(raw, fs, names, cfg['preprocessing'])
+                inputs = pair, processed
+                channel_qc = processed[-1]
 
                 write_json(
                     recording_out / 'channels.json',
                     channel_qc
                 )
 
-                plot_channels(recording_out, channel_qc)
+                optional_diagnostic(recording_warnings, 'channel_plot', plot_channels, recording_out, channel_qc)
 
             except InputError as exc:
-                failure = str(exc)
+                failure = exc
 
-            estimands = (
-                [
-                    'response_beta_erd',
-                    'feedback_theta_enhancement'
-                ]
-                if job['task'] == 'bandit'
-                else [
-                    'response_beta_erd',
-                    'stop_success_beta_enhancement',
-                    'stop_failure_beta_enhancement'
-                ]
-            )
-
-            for estimand in estimands:
+            for estimand in task_estimands(job['task']):
                 csv_key = (job['id'], estimand)
 
                 subject_rows[csv_key]['execution_status'] = 'RUNNING'
@@ -228,297 +371,39 @@ def run(root, manifest_path, config_path, subject=None, output_name=None, replay
                 write_subject_csv(
                     subject_csv,
                     subject_rows
-                )                
-                spec = cfg['estimands'][estimand]
-
-                result = {
-                    k: job[k]
-                    for k in [
-                        'subject',
-                        'session',
-                        'task',
-                        'phase',
-                        'run'
-                    ]
-                }
-
-                result.update(
-                    recording_id=job['id'],
-                    estimand=estimand,
-                    analysis_version=cfg['analysis_version'],
-                    config_sha256=cfg_hash,
-                    power_normalization=POWER_NORMALIZATION,
-                    input_paths={
-                        k: job.get(k)
-                        for k in ['eeg', 'events', 'metadata']
-                    },
-                    input_sha256=job['sha256'],
-                    intended_use='offline_validation_only',
-                    approved_stimulation_frequency_hz=None,
-                    legacy_reproduction=(
-                        replay_result
-                        if estimand == 'response_beta_erd'
-                        else []
-                    )
                 )
-
-                dest = (recording_out / estimand).resolve()
-                dest.mkdir(parents=True, exist_ok=True)
-
-                logs = []
-
                 try:
-                    if failure:
-                        raise InputError(failure)
+                    subject_rows[csv_key].update(evaluate_estimand(
+                        job, estimand, cfg, cfg_hash, recording_out, replay_result,
+                        recording_warnings, failure, inputs))
+                except Exception as exc:
+                    unexpected_errors += 1
+                    mark_error(subject_rows[csv_key], exc)
 
-                    result['timestamp_diagnostics'] = clocks
+                write_subject_csv(subject_csv, subject_rows)
 
-                    logs = select_events(
-                        rows,
-                        job['task'],
-                        estimand,
-                        job['clock_domain'],
-                        job
-                    )
-
-                    result['timestamp_diagnostics'] = {
-                        **clocks,
-                        **alignment_qc(
-                            logs,
-                            rows,
-                            t,
-                            cfg['preprocessing']
-                        )
-                    }
-
-                    assessed, arrays, epochs, times = estimate(
-                        clean,
-                        filtered,
-                        t,
-                        fs,
-                        names,
-                        roi,
-                        refs,
-                        logs,
-                        spec,
-                        cfg,
-                        raw=raw
-                    )
-
-                    result.update(assessed)
-                    subject_rows[csv_key].update(result)
-
-                    subject_rows[csv_key]['execution_status'] = 'RUNNING'
-
-                    write_subject_csv(
-                        subject_csv,
-                        subject_rows
-                    )
-
-                    result['warnings'] += [
-                        'software_timestamp_latency_unvalidated',
-                        'sparse_frontal_montage_not_motor_cortex'
-                    ]
-
-                    result['warnings'] += sorted({
-                        x['warning']
-                        for x in logs
-                        if x.get('warning')
-                    })
-
-                    result['warnings'].append(
-                        'EOG_artifact_thresholds_provisional_not_manual_blink_validation'
-                    )
-
-                    plot_result(dest, result, arrays, spec)
-
-                    pd.DataFrame({
-                        'frequency_hz': arrays['freqs'],
-                        'change_db': (
-                            arrays['trials'].mean(0)
-                            if len(epochs) else np.nan
-                        ),
-                        'baseline_power_uv2': (
-                            arrays['base'].mean(0)
-                            if len(epochs) else np.nan
-                        ),
-                        'analysis_power_uv2': (
-                            arrays['active'].mean(0)
-                            if len(epochs) else np.nan
-                        )
-                    }).to_csv(
-                        dest / 'spectrum.csv',
-                        index=False
-                    )
-
-                    pd.DataFrame({
-                        'frequency_hz': arrays['psd_freqs'],
-                        'power_uv2_per_hz': (
-                            arrays['psds'].mean(0)
-                            if len(epochs) else np.nan
-                        )
-                    }).to_csv(
-                        dest / 'carrier_spectrum.csv',
-                        index=False
-                    )
-
-                    if estimand == 'feedback_theta_enhancement':
-                        result['secondary_theta'] = theta_secondary(
-                            epochs,
-                            times,
-                            fs,
-                            clean,
-                            names,
-                            channel_qc,
-                            cfg['theta_secondary']
-                        )
-
-                except InputError as exc:
-                    result['timestamp_diagnostics'] = {
-                        **result.get('timestamp_diagnostics', {}),
-                        **exc.diagnostics
-                    }
-
-                    result.update(
-                        reliable=False,
-                        qc='FAIL',
-                        status='unreliable_no_individualized_frequency',
-                        candidate_hz=None,
-                        individualized_frequency_hz=None,
-                        effect_db=None,
-                        fallback_option_hz=spec['fallback_option_hz'],
-                        n_eligible=sum(x['eligible'] for x in logs),
-                        n_retained=0,
-                        retention_fraction=0,
-                        failure_reasons=[str(exc)],
-                        warnings=[]
-                    )
-
-                    for log in logs:
-                        if log['eligible']:
-                            log['reason'] = str(exc)
-
-                if not result.get('estimator'):
-                    result['analysis_limiting_stage'] = (
-                        'too_few_eligible_trials_before_artifact_screening'
-                        if result['failure_reasons'] == ['no_eligible_events']
-                        else 'input_or_timing_unresolved'
-                    )
-
-                elif result['n_eligible'] < cfg['reliability']['min_epochs']:
-                    result['analysis_limiting_stage'] = (
-                        'too_few_eligible_trials_before_artifact_screening'
-                    )
-
-                elif result.get('data_adequacy_reasons'):
-                    result['analysis_limiting_stage'] = (
-                        'channel_or_retained_trial_yield_limited'
-                    )
-
-                else:
-                    result['analysis_limiting_stage'] = (
-                        'candidate_passes_provisional_checks'
-                        if result['reliable']
-                        else 'no_qualified_task_related_carrier'
-                    )
-
-
-                subject_rows[csv_key].update(result)
-
-                if failure:
-                    execution_status = 'ERROR'
-                    subject_rows[csv_key]['error_message'] = failure
-
-                elif result.get('analysis_limiting_stage') == 'input_or_timing_unresolved':
-                    execution_status = 'ERROR'
-                    subject_rows[csv_key]['error_message'] = '; '.join(
-                        result.get('failure_reasons', [])
-                    )
-
-                elif result.get('reliable'):
-                    execution_status = 'PASS'
-
-                else:
-                    execution_status = 'FAIL'
-
-                subject_rows[csv_key]['execution_status'] = execution_status
-
-                write_subject_csv(
-                    subject_csv,
-                    subject_rows
-                )
-
-                if logs:
-                    pd.DataFrame(logs).to_csv(
-                        dest / 'events.csv',
-                        index=False
-                    )
-
-                write_json(dest / 'result.json', result)
-
-                write_json(
-                    dest / 'recommendation_preview.json',
-                    preview(result)
-                )
-
-                print(
-                    f"  {estimand}: {result['qc']} "
-                    f"{result['n_retained']}/{result['n_eligible']} "
-                    f"{','.join(result['failure_reasons'])}",
-                    flush=True
-                )
-
-                results.append(result)
-
-        except BaseException as exc:
-            error_message = f'{type(exc).__name__}: {exc}'
-
-            print(
-                f"Recording error: {job['id']}: {error_message}",
-                flush=True
-            )
-
-            traceback.print_exc()
-
+        except Exception as exc:
+            unexpected_errors += 1
             for key, row in subject_rows.items():
-                if key[0] != job['id']:
-                    continue
+                if key[0] == job['id'] and row['execution_status'] in ('NOT_RUN', 'RUNNING'):
+                    mark_error(row, exc)
 
-                if row['execution_status'] in ('NOT_RUN', 'RUNNING'):
-                    row.update(
-                        execution_status='ERROR',
-                        error_message=error_message,
-                        failure_reasons=[
-                            'unexpected_recording_exception'
-                        ]
-                    )
+            write_subject_csv(subject_csv, subject_rows)
 
-            write_subject_csv(
-                subject_csv,
-                subject_rows
-            )
-
-            # Preserve intentional termination requests.
-            if not isinstance(exc, Exception):
-                raise
-
-            continue
-
-        finally:
-            write_subject_csv(
-                subject_csv,
-                subject_rows
-            )
-
-    summarize(out, results, fixture_values(root))
-
+    results = [r for r in subject_rows.values() if r['execution_status'] != 'MISSING']
+    fixture = optional_diagnostic(run_warnings, 'historical_fixture', fixture_values, root)
+    summarize(out, results, fixture or {})
+    counts = Counter(row['execution_status'] for row in subject_rows.values())
     write_json(
         out / 'completion.json',
         dict(
-            completed=True,
+            completed=not unexpected_errors and len(results) == counts['PASS'] + counts['FAIL'] + counts['ERROR'],
             recordings=len(jobs),
             estimates=len(results),
-            passing_estimates=sum(r['reliable'] for r in results)
+            passing_estimates=counts['PASS'],
+            execution_counts=dict(counts),
+            unexpected_errors=unexpected_errors,
+            warnings=run_warnings,
         )
     )
 
@@ -542,6 +427,8 @@ def main():
         manifest = inventory.build_inventory(ROOT) if args.from_checkout else args.manifest.resolve()
         out = run(ROOT, manifest, args.config.resolve(), args.subject, args.output_name, not args.skip_legacy)
         print(f'Review: {out / "qc_summary.csv"}')
+        if not json.loads((out / 'completion.json').read_text())['completed']:
+            parser.exit(1, f'Incomplete analysis. See {out / "completion.json"} and the ERROR rows.\n')
     except (ValueError, OSError) as exc:
         parser.exit(2, f'Input error: {exc}\n')
 

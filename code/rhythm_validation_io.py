@@ -214,6 +214,8 @@ def select_events(rows, task, estimand, domain, job):
 def alignment_qc(logs, rows, t, cfg):
     values = np.array([x['event_sec'] for x in logs if x['eligible'] and x['event_sec'] is not None], float)
     if not len(values):
+        if any(row['eligible'] for row in logs):
+            raise InputError('missing_all_eligible_event_timestamps')
         raise InputError('no_eligible_events')
     if np.any(np.diff(values) <= 0):
         raise InputError('duplicate_or_reversed_event_timestamps')

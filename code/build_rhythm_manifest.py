@@ -24,10 +24,24 @@ EEG = re.compile(r'^(?P<run>\d{14})_(?P<subject>[A-Za-z0-9]+)-(?P<session>\d+)_(
 EVENT = re.compile(r'^sub-(?P<subject>[A-Za-z0-9]+)-(?P<session>\d+)_task-(?P<task>Bandit|SST)_(?P<phase>pre|post)-stim.*\.(?:csv|tsv)$', re.I)
 
 
-def digest(path):
+def digest(path, git_oid=None):
+    """Hash the physical bytes and, if supplied, verify the committed blob ID."""
     h = hashlib.sha256()
     with path.open('rb') as f:
-        for block in iter(lambda: f.read(1024*1024), b''): h.update(block)
+        blob = None
+        if git_oid is not None:
+            blob = hashlib.new('sha1' if len(git_oid) == 40 else 'sha256')
+            blob.update(f'blob {os.fstat(f.fileno()).st_size}\0'.encode('ascii'))
+        for block in iter(lambda: f.read(1024*1024), b''):
+            h.update(block)
+            if blob is not None:
+                blob.update(block)
+    if blob is not None and blob.hexdigest() != git_oid:
+        raise ValueError(f'Tracked input bytes differ from the selected commit: {path.name}. '
+                         'A stale Windows checkout can retain converted line endings. '
+                         'Keep this folder. Clone the PR branch directly into a new folder '
+                         'with core.autocrlf=false, then retry there. See '
+                         'docs/artifact_reliability_audit.md for the GitHub Desktop instructions.')
     return h.hexdigest()
 
 
@@ -85,13 +99,19 @@ def git_paths(root, *args):
     return git_output(root, *args).decode('utf-8', errors='surrogateescape').split('\0')[:-1]
 
 
-def build(root, paths, historical):
+def build(root, paths, historical, historical_paths=(), blob_ids=None):
     root = Path(root)
     relevant = sorted(p for p in paths if Path(p).suffix.lower() in {'.easy','.info','.csv','.tsv'})
     present = [p for p in relevant if (root/p).is_file()]
-    hashes = {p:digest(root/p) for p in present}
+    def checked_digest(p):
+        return digest(root / p, blob_ids[p] if blob_ids is not None else None)
+
+    hashes = {p:checked_digest(p) for p in present}
     by_hash = defaultdict(list)
     for p,h in hashes.items(): by_hash[h].append(p)
+    archives = defaultdict(list)
+    for p in historical_paths:
+        archives[Path(p).name].append(p)
     eeg_paths = [p for p in relevant if Path(p).suffix.lower()=='.easy']
     infos = defaultdict(list); behaviors = defaultdict(list)
     for p in present:
@@ -108,7 +128,16 @@ def build(root, paths, historical):
         if not path or not expected: return None
         if path in hashes and hashes[path]==expected: return path
         choices = [p for p in by_hash[expected] if Path(p).suffix.lower()==suffix]
-        return sorted(choices)[0] if choices else None
+        if choices:
+            return sorted(choices)[0]
+        # Only a specifically reviewed file may be recovered outside acquisition
+        # directories. Archive files never enter discovery or new behavior matches.
+        for candidate in sorted(archives[Path(path).name], key=lambda p: (p != path, p)):
+            if candidate not in hashes and (root / candidate).is_file():
+                hashes[candidate] = checked_digest(candidate)
+            if hashes.get(candidate) == expected:
+                return candidate
+        return None
 
     jobs=[]; consumed=set(); provenance=[]
     for original in historical.get('jobs',[]):
@@ -147,16 +176,6 @@ def build(root, paths, historical):
         subject,session,task,phase=identity(m)
         event_candidates=behaviors[(subject,session,task,phase)]
         events=unique(event_candidates)
-        if not events:
-            print(f"\nBehavioral matching failed for: {Path(eeg).name}")
-            print(f"  Subject: {subject}")
-            print(f"  Session: {session}")
-            print(f"  Task: {task}")
-            print(f"  Phase: {phase}")
-            print(f"  Candidates: {event_candidates}")
-        else:
-            print(f"\nMatched EEG: {Path(eeg).name}")
-            print(f"Matched behavior: {Path(events).name}")
         metadata_candidates=infos[Path(eeg).stem]
         metadata=unique(metadata_candidates)
         reasons=[]
@@ -207,15 +226,18 @@ def build_inventory(root, ref='HEAD', historical=None, output_name=None):
 
     commit = git_output(root, 'rev-parse', '--verify', '--end-of-options',
                         ref + '^{commit}').decode('ascii').strip()
-    paths = git_paths(
-        root, 'ls-tree', '-r', '--name-only', '-z',
-        commit, '--',
-        'stimulation/stimulation-data/',
-        'stimulation/pre-stimulation-participant-responses/'
-    )
-
+    # Read the tree index, then touch only the scoped inputs or a historical
+    # basename needed for exact SHA-256 recovery. Git's stat cache alone can
+    # miss converted bytes after a Windows clone switches branches.
+    entries = git_paths(root, 'ls-tree', '-r', '-z', commit)
+    blobs = {}
+    for entry in entries:
+        header, path = entry.split('\t', 1)
+        _, kind, oid = header.split()
+        if kind == 'blob':
+            blobs[path] = oid
     paths = [
-        p for p in paths
+        p for p in blobs
         if (
             p.startswith('stimulation/stimulation-data/')
             and Path(p).suffix.lower() in {'.easy', '.info'}
@@ -228,12 +250,22 @@ def build_inventory(root, ref='HEAD', historical=None, output_name=None):
     print(f"Metadata files found: {sum(p.lower().endswith('.info') for p in paths)}")
     print(f"Behavioral files found: {sum(p.lower().endswith(('.csv', '.tsv')) for p in paths)}")
     changed = set(git_paths(root, 'diff', '--no-renames', '--name-only', '-z', commit, '--'))
-    if any(p in changed and Path(p).suffix.lower() in {'.easy','.info','.csv','.tsv'} for p in paths):
+    if changed.intersection(paths):
         raise ValueError('Tracked source inputs differ from the requested Git revision. '
-                         'Check the data changes in GitHub Desktop before retrying.')
+                         'Check the data changes in GitHub Desktop. If the changes are '
+                         'unexpected, keep this folder and clone the PR branch directly '
+                         'into a new folder with core.autocrlf=false. See '
+                         'docs/artifact_reliability_audit.md for the GitHub Desktop instructions.')
 
     historical = historical or root / 'validation/pilot_manifest.json'
-    manifest, inventory = build(root, paths, json.loads(historical.read_text(encoding='utf-8')))
+    seed = json.loads(historical.read_text(encoding='utf-8'))
+    reviewed_names = {Path(j[k]).name for j in seed.get('jobs', [])
+                      for k in ('eeg', 'events', 'metadata') if j.get(k)}
+    archive_paths = [p for p in blobs.keys() - set(paths) if Path(p).name in reviewed_names]
+    manifest, inventory = build(root, paths, seed, archive_paths, blobs)
+    inventory['summary']['archive_lookup'] = (
+        'Only to restore a reviewed historical file with the original basename and exact SHA-256. '
+        'Archive paths are excluded from new recording and behavior discovery.')
     inventory.update(tracked_source_files_match_ref=True, git_source_ref=ref,
                      git_source_commit=commit, historical_manifest_sha256=digest(historical))
     base.mkdir(parents=True, exist_ok=True)
