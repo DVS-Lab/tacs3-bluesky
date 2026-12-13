@@ -168,7 +168,7 @@ def main():
         case(4 if dup else 2,'Export copy' if dup else 'Behavior / identity',r,paths,why if not r.selected else 'unverified identity',
              'Repeated export' if dup else 'Restart, truncated, body/filename conflict or ambiguous ID',
              f'{r.trial_count} trials. '+('Counted once by semantic hash' if dup else 'Not promoted'),
-             'None' if dup else 'Confirm attempt, original label and disposition','Ryan','RESOLVED' if dup else 'OPEN',r.source_file)
+             'No further review' if dup else 'Confirm attempt, original label and disposition','Ryan','RESOLVED' if dup else 'OPEN',r.source_file)
     links=load('recording_links.csv')
     clock=load('clock_review.csv')
     car=load('carriers.csv').query("method=='v14'")
