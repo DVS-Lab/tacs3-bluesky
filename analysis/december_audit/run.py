@@ -29,7 +29,7 @@ def run():
         call('analysis/december_audit/inventory.py')
         call('analysis/december_audit/history.py',str(OUT))
     for name,files in [('behavior',['behavior']),('models',['models','learning']),('signals',['signals']),
-                       ('rhythms',['carriers','spectra']),('events',['events']),('delivery',['delivery']),('report',['report'])]:
+                       ('rhythms',['carriers','spectra','timing','carrier_control']),('events',['events','challenge']),('delivery',['delivery']),('report',['report'])]:
         if stage(name):
             for module in files:
                 call(str(HERE/(module+'.py')))

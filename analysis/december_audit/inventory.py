@@ -39,7 +39,7 @@ def parse(path):
             run=named[3] or ''
     else:
         for pattern in [r'(.+?)_visit(\d+)_(SST|bandit)_run(\d+)',r'(?:sub-)?(.+?)-(\d+)_pre-stim_theta-beta',
-                        r'sub-([^_]+)_ses-(\d+)(?:_run-(\d+))?',r'sub-([^_]+)-(\d+)_task-']:
+                        r'sub-([^_]+)_ses-(\d+)(?:_run-(\d+))?',r'sub-([^_]+)-(\d+)_task-',r'(.+?)_visit(\d+)$',r'([GR]?\d+)_session-(\d+)_']:
             m=re.match(pattern,s,re.I)
             if m:
                 subject,session=m[1],m[2]
@@ -82,7 +82,7 @@ def snapshot():
     indexed=[]
     for entry in git('ls-tree','-r','-z',BASE).decode().split('\0')[:-1]:
         header,path=entry.split('\t',1)
-        if path.startswith(('data/','stimulation/','pilot_data/','code/','analysis/','validation_outputs/')) or path.endswith('.exe'):
+        if not path.startswith('stimuli/'):
             indexed.append((path,header.split()[2]))
     rows=[]
     for path,oid,data in stream_blobs(indexed):

@@ -69,6 +69,43 @@ def inventory_jobs():
     names = {Path(j[k]).name for j in seed['jobs'] for k in ('eeg','events','metadata') if j.get(k)}
     archive = sorted(p for p in blobs.keys()-set(scoped) if Path(p).name in names)
     manifest, inventory = build(ROOT, scoped, seed, archive, blobs)
+    # Resolve restarts only when every candidate has a clock, one has at
+    # least 80% overlap and every other one has exactly zero overlapping events.
+    import numpy as np
+    import pandas as pd
+    import re
+    from rhythm_validation_io import validate_identity, InputError
+    for job in manifest['jobs']:
+        if job.get('missing_reason')!='ambiguous_behavior' or not job.get('metadata'):
+            continue
+        text=(ROOT/job['metadata']).read_text(errors='replace')
+        start=re.search(r'firstEEGtimestamp\):\s*(\d+)',text)
+        count=re.search(r'Number of records of EEG:\s*(\d+)',text)
+        if not start or not count or 'EEG sampling rate: 500 ' not in text:
+            continue
+        lo=int(start[1])
+        hi=lo+2*(int(count[1])-1)
+        col='feedback_onset_unix_time' if job['task']=='bandit' else 'stim_onset_unix_time'
+        scores={}
+        for candidate in job['behavior_candidates']:
+            table=pd.read_csv(ROOT/candidate,sep='\t' if candidate.endswith('.tsv') else ',',
+                              dtype={'subject_id':str,'session_id':str})
+            times=pd.to_numeric(table.get(col,pd.Series(dtype=float)),errors='coerce').dropna()
+            if len(times) and (np.diff(times)>0).all():
+                scores[candidate]=float(times.between(lo,hi).mean())
+        job['restart_overlap']=scores
+        if len(scores)!=len(job['behavior_candidates']) or sum(x>0 for x in scores.values())!=1 or max(scores.values())<.8:
+            continue
+        winner=max(scores,key=scores.get)
+        try:
+            validate_identity(dict(job,events=winner),pd.read_csv(ROOT/winner,sep='\t' if winner.endswith('.tsv') else ',',
+                             dtype={'subject_id':str,'session_id':str}))
+        except InputError:
+            continue
+        job['events']=winner
+        job['sha256']['events']=sha(ROOT/winner)
+        job['match_evidence']='unique_nonoverlapping_absolute_clock'
+        del job['missing_reason']
     write_json(OUT/'jobs.json',manifest)
     write_json(OUT/'job_evidence.json',inventory)
 
