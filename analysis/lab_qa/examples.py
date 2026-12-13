@@ -86,11 +86,11 @@ Number of records of Stimulation: 0
 Ftacs (Hz): 9876.54321
 """
     (folder/(name+'.info')).write_text(meta,encoding='ascii')
-    template=np.zeros((5000,13),int)
+    template=np.zeros((5000,13),dtype=np.int64)
     template[:,:8]=np.random.default_rng(37).integers(-7000,7000,(5000,8))
     with (folder/(name+'.easy')).open('w',encoding='ascii') as stream:
         for i in range(0,n,5000):
-            template[:,-1]=msec+2*(i+np.arange(5000))
+            template[:,-1]=msec+2*(i+np.arange(5000,dtype=np.int64))
             np.savetxt(stream,template,fmt='%d',delimiter='\t')
 
 

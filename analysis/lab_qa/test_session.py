@@ -18,6 +18,9 @@ def test_windows_cli_new_session(tmp_path,task):
     subprocess.run(args,cwd=root,env=env,check=True)
     out=root/'audit_private/session_qa'
     m=records(out)[0];folder=out/m['folder']
+    if m['summary']['completeness']!='QA COMPLETE':
+        for key in ('signal','events','coverage','mood','metadata'):
+            print((folder/(key+'.csv')).read_text(encoding='utf8'))
     assert m['summary']['active_behavior']==PASS and m['summary']['completeness']=='QA COMPLETE'
     assert m['summary']['behavior_screen']==(PEND if task=='sst' else PASS)
     assert len(pd.read_csv(folder/'events.csv'))==8
