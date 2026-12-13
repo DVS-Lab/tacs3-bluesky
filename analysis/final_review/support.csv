@@ -1,0 +1,5 @@
+domain,labels,visits,one,two,three,multiple,all_possible_period_pairs
+Bandit,21,46,5,7,9,16,34
+SST,19,45,2,8,9,17,35
+EEG,14,22,8,4,2,6,10
+EEG without opposed,12,20,6,4,2,6,10

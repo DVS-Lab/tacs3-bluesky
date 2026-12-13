@@ -1,0 +1,5 @@
+event,variant,labels,visits,within_var,between_var,icc,lo,hi
+feedback_theta_enhancement,replay,7,16,0.616022018,-0.122509968,-0.248241088,-0.629676358,-0.0140246154
+feedback_theta_enhancement,without_opposed,7,16,0.616022018,-0.122509968,-0.248241088,-0.653255228,0.00344898698
+response_beta_erd,replay,7,16,0.31991476,0.0619713038,0.162276945,-0.493605042,0.646913278
+response_beta_erd,without_opposed,7,16,0.31991476,0.0619713038,0.162276945,-0.484635615,0.646913278
