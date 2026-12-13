@@ -1,0 +1,36 @@
+name: Session QA on Windows
+on:
+  push:
+    branches: [codex/december-scientific-audit]
+    paths:
+      - 'analysis/lab_qa/*.py'
+      - 'analysis/lab_qa/requirements.txt'
+      - '.github/workflows/session-qa-windows.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /analysis/lab_qa/*.py
+            /analysis/lab_qa/requirements.txt
+            /analysis/behavioral_analysis/*.py
+            /analysis/behavioral_analysis/config.json
+            /analysis/december_audit/*.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install QA dependencies
+        shell: powershell
+        run: |
+          python -m venv .venv-qa
+          .\.venv-qa\Scripts\python.exe -m pip install -r .\analysis\lab_qa\requirements.txt
+      - name: Verify both blinded workflows on synthetic sessions only
+        shell: powershell
+        run: .\.venv-qa\Scripts\python.exe -m pytest -q .\analysis\lab_qa\test_session.py
