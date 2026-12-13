@@ -6,7 +6,7 @@ import scipy, matplotlib
 matplotlib.use('Agg')
 from matplotlib import pyplot as plt
 
-VERSION='1.0'
+VERSION='1.1'
 ESC=html.escape
 STYLE="""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font:16px/1.45 system-ui;color:#132e40;max-width:1140px;margin:3% auto;padding:0 2%}
@@ -87,7 +87,7 @@ def report(m,tables,frames,example=''):
     else:
         result+=part('Pooled visit sensitivity only','visit','Use the run estimates first. Raw SSRT is arithmetic only. The person needs at least 50 stop trials across usable visits. Recorded onsets do not prove physical display. Positive slowing means later go responses were slower.')
     result+=part('Questionnaire coverage','mood','Ten consistent items per active run. Other assessment times require separate records.')
-    result+=part('EEG quality','signal','Filtered r is the median scalp correlation. Review values over 0.90, gaps, flat leads or fewer than six good scalp channels. See channels.csv.')
+    result+=part('EEG quality','signal','Filtered r is the median scalp correlation. Review values over 0.90, gaps, flat leads or fewer than six good scalp channels. On pre/post EEG, opposed flags unusually large F3 activity moving opposite to the other leads. This is an exploratory review signal only. See channels.csv.')
     result+=part('Event timing','events','Inside counts use the exported EEG time range. A missing residual means no independent clock comparison. Overlap alone cannot verify synchronization.')
     result+=part('Run records','metadata','A sidecar or nonzero counter alone cannot establish delivery. Refer missing blocks or interruptions to Jacob.')
     result+=part('Changes since preceding same-mode check','changes','Input and decision changes. Prior snapshots remain available.')
@@ -118,6 +118,7 @@ def refresh(root,out):
         seen.add(q)
         rows.append(dict(state=state,participant=q[0],visit=q[1],date=q[2],task=q[3],mode='behavior' if q[4] else 'full',
                          **m['summary'],time_utc=m['created'],report=m['folder']+'/report.html'))
+    rows=[dict(state=row.pop('state'),report=row.pop('report'),**row) for row in rows]
     body=table(rows)
     for row in rows:
         path=row['report']

@@ -66,6 +66,16 @@ def clock(frame,task):
     return result
 
 
+def f3_screen(data):
+    """Exploratory six-column morphology check. First column must be F3."""
+    sd=data.std(0)
+    if not np.isfinite(sd).all() or np.min(sd)<=0:
+        return dict(f3_sd_ratio=np.nan,f3_median_r=np.nan,opposed=PEND)
+    ratio=sd[0]/np.median(sd[1:])
+    link=np.median(np.corrcoef(data.T)[0,1:])
+    return dict(f3_sd_ratio=ratio,f3_median_r=link,opposed=CHECK if ratio>4 and link<-.8 else PASS)
+
+
 def eeg(root,files,chosen,task,quick):
     raw={}
     info={}
@@ -117,6 +127,13 @@ def eeg(root,files,chosen,task,quick):
                 elif (q['gaps'] or q['nonincreasing'] or q['flat_native'] or q['good_scalp']<6
                       or float(q['packet_loss'] or 0)>0 or q['filtered_r']>.9
                       or not np.isfinite(q['filtered_r'])):flags.append('channel or clock screen')
+                if q['status']=='checked' and k in ['pre-stim','post-stim'] and q['n_scalp']==6:
+                    labels=q['labels'].split(',')
+                    channels6=[labels.index(x) for x in ['F3','FCz','F4','FT7','P3','P4']]
+                    x=pd.read_csv(root/path,sep=r'\s+',header=None,usecols=range(8),dtype=float).to_numpy()[:,channels6]
+                    filt=signals.signal.sosfiltfilt(signals.signal.butter(4,[1,45],btype='bandpass',fs=500,output='sos'),x,axis=0)
+                    row.update(f3_screen(filt))
+                    if row['opposed']==CHECK:flags.append('F3 opposite polarity and large amplitude')
                 rec=chosen.get(k)
                 if rec is None: flags.append('no unique behavior')
                 else:
@@ -286,6 +303,10 @@ def analyze(root,files,pid,visit,day,task,quick):
         m['ten_items']!=PASS for m in moods) or any(x['coverage']!=PASS for x in delivery)
     summary=dict(active_behavior=technical,behavior_screen=eligible,completeness='INCOMPLETE / REVIEW' if incomplete else 'QA COMPLETE',
                  delivery=PEND)
+    summary.update(scored_runs=len(frames),active_trials=sum(len(f) for f in frames.values()),
+                   equivalent_copies=sum(c['copies'] for c in coverage),eeg_files=sum('file' in r for r in qc),
+                   event_reviews=sum(r['status']==CHECK for r in timing),sidecars=sum(r['sidecars'] for r in delivery),
+                   complete_questionnaires=sum(r['ten_items']==PASS for r in moods))
     tables=dict(coverage=coverage,metrics=metrics,visit=outcomes,mood=moods,signal=qc,events=timing,metadata=delivery,
                 channels=channels,history=history,issues=[dict(note=x) for x in sorted(set(issues))],
                 inventory=[{k:r.meta[k] for k in ['source_file','selected','exclusion_reason','trial_count','qc_flags','semantic_sha256']} for r in records]+rejected)

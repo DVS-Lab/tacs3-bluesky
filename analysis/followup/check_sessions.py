@@ -6,9 +6,10 @@ import json, subprocess, numpy as np, pandas as pd
 def main():
     verify()
     v=load('visits.csv')
-    cases=[v.sort_values('collection_date').iloc[-1],v[v.date_conflict].iloc[0]]
+    cases=[v.sort_values('collection_date').iloc[-1],v[v.date_conflict].iloc[-1]]
     extra=read('delivery_crosscheck.csv')
     cases.append(extra[extra.other_time_candidates.str.contains('SST',na=False)].iloc[0])
+    cases.append(v[v.date_conflict].iloc[0])
     rows=[]
     for i,r in enumerate(cases):
         for task in ['bandit','sst']:
@@ -20,6 +21,10 @@ def main():
             for f,h in saved['products'].items():assert sha(path/f)==h
             screen=saved['summary']
             metrics=pd.read_csv(path/'metrics.csv')
+            if i in [1,3]:
+                assert 'Repeated visit' in (path/'issues.csv').read_text()
+                assert screen['behavior_screen']!='PASS'
+            if i==3:assert screen['active_behavior']=='MISSING'
             if i==0:
                 assert screen['active_behavior']=='PASS' and len(metrics)==2
                 selected=load('behavior/run_metrics.csv')

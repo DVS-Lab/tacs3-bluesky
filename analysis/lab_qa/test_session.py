@@ -117,3 +117,13 @@ def test_exclusion_boundaries(tmp_path):
     assert 'valid_under_80pct' in bandit_visit(g)['reasons']
     g['prev_reward']=1
     assert 'no_transitions' in bandit_visit(g)['reasons']
+
+
+def test_opposed_f3_screen():
+    x=np.random.default_rng(17).normal(size=(3000,1))
+    data=x+np.random.default_rng(11).normal(size=(3000,6))*.05
+    assert f3_screen(data)['opposed']==PASS
+    data[:,0]*=-7
+    assert f3_screen(data)['opposed']==CHECK
+    data[:,0]=0
+    assert f3_screen(data)['opposed']==PEND
