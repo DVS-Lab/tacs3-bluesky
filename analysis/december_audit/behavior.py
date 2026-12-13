@@ -113,9 +113,18 @@ def process():
     stop=groups(s,RUN,lambda g:sst_run(g,nstop[g.participant.iloc[0]]))
     stop=stop.merge(t[RUN+['task_order','ssrt_valid','n_ssd_state_mismatch','n_ssd_timing_mismatch']],on=RUN,validate='one_to_one')
     stop=stop.merge(visit[VISIT+['date_conflict']],on=VISIT,validate='many_to_one')
+    # Apply the person threshold again *after* quarantining conflicting dates.
+    usable=stop.loc[~stop.date_conflict].groupby('participant').n_stops.sum()
+    stop['usable_stops']=stop.participant.map(usable).fillna(0).astype(int)
+    stop['analysis_eligible']=stop.ssrt_eligible & ~stop.date_conflict & (stop.usable_stops>=50)
+    stop['analysis_reason']=np.select([stop.date_conflict,stop.usable_stops<50],
+                                       ['date_conflict','under_50_after_date_hold'],default=stop.reasons)
     stop.to_csv(OUT/'sst_runs.csv',index=False)
     pooled=groups(s,VISIT,lambda g:sst_run(g,nstop[g.participant.iloc[0]]))
     pooled=pooled.merge(session[session.task=='sst'][VISIT+['ssrt_valid','ssrt_ms','n_runs']],on=VISIT,suffixes=('','_legacy'))
+    pooled=pooled.merge(visit[VISIT+['date_conflict']],on=VISIT,validate='one_to_one')
+    pooled['usable_stops']=pooled.participant.map(usable).fillna(0).astype(int)
+    pooled['analysis_eligible']=pooled.ssrt_eligible & ~pooled.date_conflict & (pooled.usable_stops>=50)
     pooled.to_csv(OUT/'sst_pooled.csv',index=False)
     moods=pd.concat([groups(f,RUN,mood) for f in frames],ignore_index=True).merge(
         t[RUN+['start_unix_s','task_order','run_order','duration_s']],on=RUN,validate='one_to_one')
@@ -126,6 +135,8 @@ def process():
         short_intervals=int((visit.interval_days<7).sum()),bandit_visits=len(band),bandit_eligible=int(band.eligible.sum()),
         bandit_sensitivity=int(band.sensitivity.sum()),bandit_runs=b.source_file.nunique(),bandit_trial_count=len(b),
         sst_visits=len(pooled),sst_runs=len(stop),eligible_SSRT_runs=int(stop.ssrt_eligible.sum()),
+        analyzed_ssrt_runs=int(stop.analysis_eligible.sum()),quarantine_ssrt_runs=int(stop.date_conflict.sum()),
+        under_50_after_date_hold=int((~stop.date_conflict & (stop.usable_stops<50)).sum()),
         strict_pooled=int(pooled.ssrt_valid.sum()),person_gate_pooled=int(pooled.ssrt_eligible.sum()),
         n_panas=int(moods.panas_ok.sum()),total_stops=int(stop.n_stops.sum()),observed_ssd=int(stop.n_displayed.sum()),
         early_stops=int(stop.early.sum()),withheld=dict(Counter(stop.loc[~stop.ssrt_eligible,'reasons'])))

@@ -18,7 +18,7 @@ x <- subset(x,valid_wsls=="True")
 x$win <- x$prev_reward
 x$position <- as.numeric(scale(x$trial_num))
 evaluate("blinded_stay",x,stay ~ win + position + factor(run) + factor(session) + (1+win|participant),TRUE,"blinded")
-y <- subset(read.study("sst_runs.csv"),ssrt_eligible=="True" & date_conflict=="False")
+y <- subset(read.study("sst_runs.csv"),analysis_eligible=="True")
 evaluate("blinded_latency", y, ssrt_ms ~ factor(session) + factor(run) + factor(task_order) + (1|participant),FALSE,"blinded")
 # No condition values are joined to study rows. Generate only new observations.
 people <- data.frame(participant=sprintf("synthetic_%02d",1:48),cudit=rnorm(48),gsas=rnorm(48),
@@ -34,8 +34,14 @@ pair <- function(data,first,second) {
   z$treatment <- as.numeric(z$arm==first)
   z
 }
+d$gsas <- d$gsas-mean(people$gsas)
+d$cudit <- d$cudit-mean(people$cudit)
 d$ssrt <- 240-20*(d$arm=="b")+10*d$gsas-8*d$gsas*(d$arm=="b")+40*d$intercept+rnorm(nrow(d),0,30)
 d$stop <- rbinom(nrow(d),27,.5)
+d$arm <- factor(d$arm,levels=c("s","t","b"))
+evaluate("sst_h1_joint",d,ssrt ~ arm+factor(visit)+(1|participant))
+evaluate("sst_h2_joint",d,ssrt ~ arm+gsas+(1|participant))
+evaluate("sst_h3_joint",d,ssrt ~ arm*gsas+(1|participant))
 for(other in c("s","t")) {
   f <- pair(d,"b",other)
   evaluate(paste0("sst_h1_b",other),f,ssrt ~ treatment + factor(visit) + (1|participant))
@@ -68,5 +74,12 @@ for(valence in c("positive","negative")) {
         score ~ arm*factor(time)+factor(order)+elapsed+(1|participant)
     evaluate(paste("panas",window,valence,sep="_"),z,formula)
   }
+}
+d$go_rt <- 515+55*d$intercept+rnorm(nrow(d),0,33)
+d$correct <- rbinom(nrow(d),64,plogis(3.6+.5*d$intercept))
+for(other in c("s","t")) {
+  f <- pair(d,"b",other)
+  evaluate(paste0("go_rt_b",other),f,go_rt ~ treatment + (1|participant))
+  evaluate(paste0("go_accuracy_b",other),f,cbind(correct,64-correct) ~ treatment + (1|participant),TRUE)
 }
 write.csv(do.call(rbind,results),file.path(dest,"mixed_models.csv"),row.names=FALSE)

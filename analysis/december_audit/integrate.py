@@ -80,7 +80,7 @@ def erp_data():
 
 def outcomes():
     b=load('bandit_visits.csv').query('eligible and not date_conflict').copy()
-    s=load('sst_runs.csv').query('ssrt_eligible and not date_conflict').copy()
+    s=load('sst_runs.csv').query('analysis_eligible').copy()
     v=load('visits.csv').query('not date_conflict')
     m=load('mood.csv').query('panas_ok').merge(v[VISIT],on=VISIT)
     m.to_csv(OUT/'mood_analytic.csv',index=False)
@@ -98,7 +98,8 @@ def outcomes():
     for col in ['ssrt_ms','p_success','go_rt_ms','go_accuracy','bet']:
         paired('run2_minus_1_'+col,s,col,VISIT,'run',1,2,
                'ms' if col.endswith('ms') else 'task units' if col=='bet' else 'fraction','sst_runs.csv')
-    mean('pooled_ssrt',p,'ssrt_ms','ms','sst_pooled.csv')
+    mean('all_stops_sensitivity',load('sst_runs.csv').query('ssrt_eligible and not date_conflict'),'ssrt_ms','ms','sst_runs.csv','count all stops before date hold')
+    mean('pooled_ssrt',p[p.analysis_eligible],'ssrt_ms','ms','sst_pooled.csv')
     mean('strict_pooled_ssrt',p[p.ssrt_valid],'ssrt_ms_legacy','ms','sst_pooled.csv')
     b_runs=load('behavior/run_metrics.csv').query('task=="bandit" and phase=="active"').merge(b[VISIT],on=VISIT)
     for col in ['choice_accuracy','rt_median_ms','p_stay_win','p_shift_loss']:
@@ -128,7 +129,13 @@ def outcomes():
         availability=d.groupby('participant').session.nunique()
         for need in [1,2,3]:
             entry(f'{task}_at_least_{need}','recorded IDs',len(availability),len(d),int((availability>=need).sum()),
-                  [None,None],'distinct visit numbers, no condition inference','bandit_visits.csv or sst_runs.csv')
+                  [None,None],'distinct visit numbers, no condition inference','bandit_visits.csv' if task=='bandit' else 'sst_runs.csv')
+    short=load('behavior/session_metrics.csv').query("cohort=='experimental_candidate' and phase in ['pre-stim','post-stim']").merge(v[VISIT],on=VISIT)
+    for task,cols in [('bandit',['choice_accuracy','p_stay_win','p_shift_loss']),('sst',['go_rt_mean_ms','go_accuracy','stop_success_rate'])]:
+        h=short[(short.task==task)&(short.n_runs==1)]
+        for metric in cols:
+            paired('brief_post_pre_'+metric,h,metric,VISIT,'phase','pre-stim','post-stim',
+                   'ms' if metric.endswith('ms') else 'fraction','behavior/session_metrics.csv')
     return z
 
 
