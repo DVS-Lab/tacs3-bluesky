@@ -231,3 +231,8 @@ code/*/logs/
 #API key
 /code/redcap_api_key.txt
 .DS_Store
+
+# Audit records, intermediate data and replays are local only.
+/audit_private/
+/validation_outputs/
+__pycache__/
