@@ -69,3 +69,7 @@ Start-Process .\audit_private\session_qa\index.html
 - [ ] Review valid responses, side and flower shares, timing, transitions and reversals.
 - [ ] Check questionnaire, EEG, events and both run records.
 - [ ] Log unresolved flags privately. Refresh and rerun affected sessions after corrections.
+
+## When files arrive in stages
+
+Use the same command after syncing, then open the newest **CURRENT** full report. A changed file can make an older check stale even when its name is unchanged. A short restart can leave one scored run and a review flag. Keep both files and ask Avi to confirm the attempt. A missing .info file can leave a behavioral pass alongside incomplete acquisition. Keep the exact ID and prefix, flag uncertain identities to Ryan and leave delivery unevaluated. Jacob can use the [computer release checklist](JACOB_RELEASE.md).

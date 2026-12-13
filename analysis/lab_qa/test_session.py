@@ -127,3 +127,42 @@ def test_opposed_f3_screen():
     assert f3_screen(data)['opposed']==CHECK
     data[:,0]=0
     assert f3_screen(data)['opposed']==PEND
+
+@pytest.mark.parametrize('task',['sst','bandit'])
+def test_missing_sidecar_keeps_behavior_and_marks_stale(tmp_path,task):
+    out=tmp_path/'review'
+    fixture(tmp_path,task,signal=True)
+    def check():return run(tmp_path,out,PID,1,DAY,task)
+    first=check()
+    p=next((tmp_path/'stimulation/stimulation-data').glob('*.info'))
+    p.rename(p.with_suffix('.missing'))
+    refresh(tmp_path,out)
+    assert pd.read_csv(out/'summary.csv').state.iloc[0]=='STALE'
+    second=check()
+    s=read(second)['summary']
+    assert s['active_behavior']==PASS and s['completeness']=='INCOMPLETE / REVIEW' and s['delivery']==PEND
+    assert 'no unique sidecar' in (second/'signal.csv').read_text()
+    assert (first/'metrics.csv').read_bytes()==(second/'metrics.csv').read_bytes()
+
+
+def test_same_path_changed_and_legacy_identity(tmp_path):
+    out=tmp_path/'review'
+    a,b=fixture(tmp_path,'bandit')
+    def check(pid=PID):return run(tmp_path,out,pid,1,DAY,'bandit',True)
+    check()
+    a.write_bytes(a.read_bytes()+b'\n')
+    refresh(tmp_path,out)
+    assert pd.read_csv(out/'summary.csv').state.iloc[0]=='STALE'
+    current=check()
+    assert read(current)['summary']['scored_runs']==2
+    # Preserve unprefixed IDs. Even complete files cannot settle identity.
+    for src in (a,b):
+        src.with_name(src.name.replace(PID,'19999')).write_bytes(src.read_bytes().replace(PID.encode(),b'19999'))
+    legacy=check('19999')
+    assert 'Verify legacy' in (legacy/'issues.csv').read_text()
+    assert read(legacy)['summary']['active_behavior']!=PASS
+    manifest=read(current)
+    manifest['files']={}
+    (current/'snapshot.json').write_text(json.dumps(manifest))
+    refresh(tmp_path,out)
+    assert 'INCOMPLETE' in pd.read_csv(out/'summary.csv').state.tolist()

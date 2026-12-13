@@ -236,3 +236,4 @@ code/*/logs/
 /audit_private/
 /validation_outputs/
 __pycache__/
+/audit_private*.zip

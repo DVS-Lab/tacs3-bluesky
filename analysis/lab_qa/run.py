@@ -6,7 +6,7 @@ import scipy, matplotlib
 matplotlib.use('Agg')
 from matplotlib import pyplot as plt
 
-VERSION='1.1'
+VERSION='1.2'
 ESC=html.escape
 STYLE="""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{font:16px/1.45 system-ui;color:#132e40;max-width:1140px;margin:3% auto;padding:0 2%}
@@ -112,6 +112,7 @@ def refresh(root,out):
         q=tuple(m['query'])
         folder=out/m['folder']
         if q in seen:state='SUPERSEDED'
+        elif m['snapshot']!=digest([m['files'],m['software'],m['query']]):state='INCOMPLETE'
         elif any(not (folder/f).is_file() or sha(folder/f)!=h for f,h in m['products'].items()):state='INCOMPLETE'
         elif sw!=m['software'] or snapshot(root,*q)!=m['files']:state='STALE'
         else:state='CURRENT'

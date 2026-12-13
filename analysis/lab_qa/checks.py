@@ -299,7 +299,7 @@ def analyze(root,files,pid,visit,day,task,quick):
     if eligible!=PASS and task=='sst':
         for row in metrics+outcomes:row['eligible_ssrt_ms']=np.nan
     qc,timing,delivery,channels=eeg(root,files,chosen,task,quick)
-    incomplete=technical!=PASS or quick or any(c['status']!=PASS for c in coverage+qc) or any(
+    incomplete=technical!=PASS or quick or any(r['status']!=PASS for r in timing) or any(c['status']!=PASS for c in coverage+qc) or any(
         m['ten_items']!=PASS for m in moods) or any(x['coverage']!=PASS for x in delivery)
     summary=dict(active_behavior=technical,behavior_screen=eligible,completeness='INCOMPLETE / REVIEW' if incomplete else 'QA COMPLETE',
                  delivery=PEND)
