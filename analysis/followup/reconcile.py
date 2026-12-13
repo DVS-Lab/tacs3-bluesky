@@ -17,6 +17,8 @@ def main():
     hashes=dict(zip(src.source_file,src.sha256))
     v=load('visits.csv')
     b=load('behavior/manifest.csv')
+    excluded=load("behavior/exclusion_log.csv")
+    assert set(excluded.source_file)==set(b.loc[~b.selected,'source_file'])
     active=b.query("phase=='active' and cohort=='experimental_candidate'")
     chosen=active.query('selected')
     d=load('run_delivery.csv')
@@ -69,11 +71,12 @@ def main():
         row=dict(r,intended_randomization='sealed or unavailable',recorded_nic=path,
                  programmed_xml=r['program'],xml_step=z.stepType if z is not None else None,
                  xml_sham=z.rampSham if z is not None else None,nic_step_type=step,nic_sham=ramp,
-                 extended=match,earlier_extended='|'.join(older),execution='no block' if match=='no_stimulation_block'
+                 extended=match,earlier_extended='|'.join(older),execution='EEG only mode, execution unknown' if 'EEG only mode' in t
                  else 'zero sample counter, execution unknown',verified_delivery='unverified',
                  eeg_file=raw.source_file,clock_start=lo,clock_end=hi,eeg_seconds=hi-lo,
                  behavior='|'.join(g.source_file),overlap_seconds=seconds,other_time_candidates='|'.join(other.source_file))
         ext.append(row)
+        if match=='no_stimulation_block':assert 'EEG only mode' in t
         if match not in ['fields_agree','no_stimulation_block']:
             case(1,'NIC vs XML',r,[path,r['program']],r['comparison']+' → '+match,
                  'Earlier build, regenerated file, alternate load or changed settings',
@@ -152,6 +155,10 @@ def main():
             pair=active[active.participant.isin([r.participant,'G'+r.participant])]
             case(1,'Alias candidate',dict(participant=r.participant),pair.source_file,'Matching numeric suffix with G prefix',
                  'Same person or different enrollee','Kept separate, no inferred identity','Provide approved deidentified crosswalk','Ryan')
+    for pid,g in chosen.groupby('participant'):
+        case(2,'Enrollment link',dict(participant=pid),g.source_file,'Recorded label only',
+             'Unconfirmed enrollment or disposition','Kept within exact recorded namespace',
+             'Confirm enrollment and disposition against approved roster','Ryan')
     for _,r in b[(b.cohort.isin(['experimental_candidate','unverified_identity']))&(~b.selected|(b.cohort=='unverified_identity'))].iterrows():
         why=str(r.exclusion_reason)
         dup=why.startswith('duplicate_export_of:')
@@ -181,6 +188,17 @@ def main():
                  'Late start, early end, software clock drift, absent markers',
                  bad[['column','before','after','max_residual','monotonic']].round(4).to_string(index=False),
                  'Retrieve independent trigger log or flag timing uncertainty','Jacob')
+    flagged=read('spatial_modes.csv').query('opposed')
+    checks=read('channel1.csv')
+    for _,a in flagged.iterrows():
+        r=links[links.recording==a.recording].iloc[0]
+        y=eeg[eeg.source_file==r.source_file].iloc[0]
+        same=checks[(checks.participant==r.participant)&(checks.day==r.collection_date)]
+        case(1,'Opposed F3 signal',r,[r.source_file,y['info'],*same.source_file],
+             f"F3 SD ratio {a.f3_relative:.2f}, median r {a.f3_link:.3f} against five other channels",
+             'Reference, contact, common contamination, wiring or device/export processing',
+             f"{int(same.ever.sum())} of {len(same)} same-label, same-date checks flagged. Physical pairing unknown.",
+             'Review native traces, lead and reference map, changes and original records with vendor','Avi + Jacob')
     for _,r in eeg[eeg.status!='checked'].iterrows():
         case(2,'EEG technical',r,[r.source_file,r['info']],r.status,'Truncation, missing metadata or format change',
              f'{r.rows} rows','Check original export and recording stop reason','Avi')
@@ -216,6 +234,22 @@ def main():
     cases=cases.merge(changes,how='left',on='case_id',validate='one_to_one')
     cases.status=cases.status.fillna(cases.computed_status)
     cases.to_csv(PRIVATE/'tracker.csv',index=False)
+    # One retrieval per dated folder. Keep technical rows for independent review.
+    queue=[]
+    for rec in dates.to_dict('records'):
+        g=subset(cases,rec)
+        tallies=g.category.value_counts()
+        flags={c:int(tallies.get(c,0)) for c in ['NIC vs XML','Extra numbered recording','Time candidate','Short interval','Repeated nominal visit','Opposed F3 signal','Missing run evidence','EEG pairing','Event clock','Mood gap']}
+        rank=1 if any(list(flags.values())[:6]) else 2 if rec['numbered_info']!=4 or rec['configured_blocks']!=4 else 3
+        queue.append(dict(priority=rank,**{k:rec[k] for k in VISIT},**flags,blocks=rec['configured_blocks'],
+                          numbers=rec['numbered_info'],assignment='unverified',execution='unverified',
+                          open_cases=' | '.join(g.loc[~g.status.isin(['RESOLVED','DOCUMENTED']),'case_id'])))
+    queue=pd.DataFrame(queue).sort_values(['priority','collection_date'])
+    queue.to_csv(PRIVATE/'retrieval_queue.csv',index=False)
+    (PRIVATE/'queue.html').write_text("""<!doctype html><meta charset=utf-8><title>Restricted visit queue</title>
+    <style>body{font:15px system-ui;margin:2%}table{border-collapse:collapse}th{position:sticky;top:0;background:#14415c;color:white}th,td{padding:8px;border-bottom:1px solid #ddd}tr:nth-child(even){background:#edf6f8}</style>
+    <h1>Restricted • Dec 11 snapshot • Delivery unverified</h1><p>Retrieve each dated folder once. Start with label, configuration, F3 and timing conflicts (1), then incomplete device evidence (2), then execution confirmation (3). Counts may overlap. Numbers gives the count of numbered NIC files. Blocks gives the count with recorded settings.</p>
+    <p>Use the exact date and label to filter the <a href="tracker.html">case tracker</a>. Also review undated alias, enrollment and software cases. This queue summarizes original evidence. See the tracker for updated decisions.</p>"""+queue.drop(columns='open_cases').to_html(index=False,border=0),encoding='utf8')
     (PRIVATE/'tracker.html').write_text("""<!doctype html><meta charset=utf-8><title>Restricted reconciliation</title>
     <style>body{font:15px system-ui;margin:2em}td{vertical-align:top;white-space:pre-wrap;max-width:25em;min-width:7em;overflow-wrap:anywhere;border-bottom:1px solid #bbb;padding:8px}th{position:sticky;top:0;background:#16394d;color:white}input{width:30em;padding:10px}</style>
     <h1>Restricted • Earlier snapshot through Dec 11 • Incomplete evidence</h1>

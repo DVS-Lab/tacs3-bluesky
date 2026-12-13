@@ -26,7 +26,7 @@ def main():
         if m['timestamp']<'2026-10-01':continue
         txt=(ROOT/m['source_file']).read_text(errors='replace')
         identifier=re.search(r'Device ID: *([^\r\n]+)',txt)
-        tag=hashlib.sha256(identifier[1].encode()).hexdigest() if identifier else None
+        tag=hashlib.sha256(identifier[1].strip().encode()).hexdigest() if identifier and identifier[1].strip() else None
         devices.append(dict(source_file=m['source_file'],era='to last flag' if m['timestamp']<=last else 'after last flag',
                             device_token=tag,nic=m['nic_version'],firmware=m['firmware'],
                             montage='|'.join(x['location'] for x in m['channels'].values())))
