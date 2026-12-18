@@ -1,0 +1,33 @@
+THETA / BETA RESULTS
+==================================================
+Subject: G10364 | Session: 1
+EEG: 20261130084044_G10364-1_Bandit_pre-stim.easy
+Behavior: sub-G10364-1_task-bandit_pre-stim_2026-11-30_08-39-40.csv
+
+QC / TROUBLESHOOTING
+--------------------------------------------------
+Sampling rate: 500 Hz (hard-coded)
+Frontal ROI: F3, FCz, F4
+Artifact threshold: ±200 uV
+Feedback: 114 valid events | 34 retained | 78 artifact | 2 bounds | 0 missing timestamp
+Decision: 109 valid events | 53 retained | 55 artifact | 1 bounds | 5 missing timestamp
+Feedback artifact channels: Fp1=78
+Decision artifact channels: Fp1=55
+
+THETA
+==================================================
+Band: 4-8 Hz | Feedback window: +0.1 to +1.5 s
+Specparam theta: NO MODELED PEAK
+TFR theta: 4.00 Hz | 2.566 dB | BAND EDGE
+IAF-5 theta: 5.53 Hz (IAF: 10.53 Hz via Specparam)
+Selected theta: 4.00 Hz via TFR
+
+BETA
+==================================================
+Band: 13-30 Hz | Decision window: -1.0 to -0.1 s
+TFR beta ERD: 19.00 Hz | -1.133 dB
+
+STIMULATION FREQUENCIES
+==================================================
+Theta stimulation frequency: 4.00 Hz
+Beta stimulation frequency: 19.00 Hz
