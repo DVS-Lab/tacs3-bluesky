@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import platform
 import traceback
-import sys
 
 import numpy as np
 import pandas as pd
@@ -423,28 +422,7 @@ def main():
     parser.add_argument('--config',type=Path,default=ROOT/'code/rhythm_validation_config.json')
     parser.add_argument('--output-name',help='Optional NEW directory name within validation_outputs')
     parser.add_argument('--skip-legacy',action='store_true',help='Skip historical replay; revised analysis unchanged')
-
-    # Interactive mode when launched without command-line arguments.
-    if len(sys.argv) == 1:
-        print("\n=== EEG Rhythm Validation ===")
-        print("Enter a participant ID or ALL to analyze everyone.")
-
-        subject = input("Participant ID: ").strip()
-
-        while not subject:
-            subject = input("Please enter a participant ID or ALL: ").strip()
-
-        arguments = ['--from-checkout', '--skip-legacy']
-
-        if subject.upper() != 'ALL':
-            arguments.extend(['--subject', subject])
-
-        args = parser.parse_args(arguments)
-
-    else:
-        args = parser.parse_args()
-
-
+    args=parser.parse_args()
     try:
         manifest = inventory.build_inventory(ROOT) if args.from_checkout else args.manifest.resolve()
         out = run(ROOT, manifest, args.config.resolve(), args.subject, args.output_name, not args.skip_legacy)
