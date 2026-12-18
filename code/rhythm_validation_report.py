@@ -107,17 +107,51 @@ def theta_secondary(epochs, times, fs, clean, names, channel_qc, cfg):
     """Keep modeled feedback theta and IAF-minus-5 as separate descriptive methods."""
     from specparam import SpectralModel
     result={'status':'descriptive_only_not_validated_for_stimulation'}
-    def fitted_peak(freqs,psd,band):
-        model=SpectralModel(peak_width_limits=cfg['peak_width_hz'],max_n_peaks=cfg['max_n_peaks'],
-                            min_peak_height=cfg['min_peak_height_log10'],aperiodic_mode='fixed',verbose=False)
-        model.fit(freqs,psd,cfg['fit_range_hz'])
-        peaks=model.get_params('peak_params')
-        selected=[p for p in np.atleast_2d(peaks) if band[0]<p[0]<band[1] and np.isfinite(p).all()]
-        peak=max(selected,key=lambda p:p[1]) if selected else None
-        return {'candidate_hz':float(peak[0]) if peak is not None else None,
-                'reason':None if peak is not None else 'no_interior_modeled_peak',
-                'r_squared':number(model.get_params('r_squared')),
-                'peak_parameters':[p.tolist() for p in np.asarray(peaks).reshape(-1,3) if np.isfinite(p).all()]}
+    def fitted_peak(freqs, psd, band):
+        model = SpectralModel(
+            peak_width_limits=cfg['peak_width_hz'],
+            max_n_peaks=cfg['max_n_peaks'],
+            min_peak_height=cfg['min_peak_height_log10'],
+            aperiodic_mode='fixed',
+            verbose=False
+        )
+
+        model.fit(freqs, psd, cfg['fit_range_hz'])
+
+        # Specparam 2.0.0rc7 API
+        peaks = np.asarray(
+            model.results.params.periodic.params
+        ).reshape(-1, 3)
+
+        r_squared = model.results.metrics.results.get(
+            'gof_rsquared'
+        )
+
+        selected = [
+            p for p in peaks
+            if band[0] < p[0] < band[1]
+            and np.isfinite(p).all()
+        ]
+
+        peak = (
+            max(selected, key=lambda p: p[1])
+            if selected else None
+        )
+
+        return {
+            'candidate_hz': (
+                float(peak[0]) if peak is not None else None
+            ),
+            'reason': (
+                None if peak is not None
+                else 'no_interior_modeled_peak'
+            ),
+            'r_squared': number(r_squared),
+            'peak_parameters': [
+                p.tolist() for p in peaks
+                if np.isfinite(p).all()
+            ]
+        }
     if len(epochs):
         window=epochs[:,:,mask(times,cfg['feedback_window_sec'])]
         freqs,psd=signal.welch(window,fs=fs,nperseg=min(window.shape[-1],round(cfg['welch_seconds']*fs)),axis=-1)
