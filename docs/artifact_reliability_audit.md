@@ -116,6 +116,22 @@ The validator uses Git from PATH or a standard Windows GitHub Desktop installati
 
 **Executable scope.** This PR delivers offline validation. `calculate_theta_beta.py` explains how to run the review, and its old automatic export is disabled. Packaging that file as `calculate_theta_beta.exe` would only package the notice. Keep participant-use executable replacement as a separate decision after the frequency workflow is validated.
 
+## Reviewing local test recordings without a merge
+
+Use the same review environment from the repository root. For a local test whose files are not committed, run the following command and enter the exact test ID at the prompt.
+
+```powershell
+.\.venv-review\Scripts\python.exe .\code\validate_local_rhythms.py
+```
+
+The helper checks the local stimulation data and pre-stimulation participant response folders. It hashes the files on disk and requires explicit subject, session, task and phase labels. It does not verify the inputs against a Git revision or recover historical archive links. Keep test files and derived results private. Use the full checkout command above to reproduce the tracked inventory.
+
+Open the printed output folder. Check `completion.json`, `qc_summary.csv` and the warnings before comparing estimates. The helper tries all requested IDs and returns a nonzero exit code for an incomplete run, an input error or a missing ID. A completed run can contain scientific QC failures. In particular, a repeated candidate can fail the reliability checks in both runs.
+
+The pinned environment uses SpecParam 2.0.0rc3. The secondary report also supports 2.0.0rc7. Record the exact installed version from `provenance.json`. The secondary fit uses 2–40 Hz and reports the strongest modeled peak strictly inside 4–8 Hz when present. A fitted center just inside the band can still reflect a boundary signal. The primary carrier estimator separately rejects near-boundary peaks. Neither a secondary estimate nor a displayed candidate authorizes stimulation.
+
+CI checks out only code, tests, behavioral tables and selected historical recordings for speed. Its inventory is partial. Do not use CI counts for study coverage.
+
 ## Running other offline reviews
 
 Omit `--subject 10034` for all inventoried recordings. Omit `--skip-legacy` to include the historical replay. To run the regression suite, use the review environment's Python with `-m pytest tests -q`.
