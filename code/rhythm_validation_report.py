@@ -118,14 +118,15 @@ def theta_secondary(epochs, times, fs, clean, names, channel_qc, cfg):
 
         model.fit(freqs, psd, cfg['fit_range_hz'])
 
-        # Specparam 2.0.0rc7 API
-        peaks = np.asarray(
-            model.results.params.periodic.params
-        ).reshape(-1, 3)
-
-        r_squared = model.results.metrics.results.get(
-            'gof_rsquared'
-        )
+        # The locked validation environment uses rc3 and the lab also uses rc7.
+        # A failed fit must remain a diagnostic warning, never a second fit.
+        if hasattr(model, 'results'):
+            parameters = model.results.params.periodic.params
+            r_squared = model.results.metrics.results.get('gof_rsquared')
+        else:
+            parameters = model.get_params('peak_params')
+            r_squared = model.get_params('r_squared')
+        peaks = np.asarray(parameters, dtype=float).reshape(-1, 3)
 
         selected = [
             p for p in peaks

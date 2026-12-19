@@ -1,4 +1,4 @@
-
+"""Offline review of local, explicitly named files, including uncommitted inputs."""
 import json
 import tempfile
 import traceback
@@ -102,6 +102,11 @@ def main():
         s.strip() for s in subjects.split(",") if s.strip()
     ))
 
+    if not subjects:
+        print("No participant IDs provided.")
+        return 2
+
+    failed = False
     config_path = ROOT / "code/rhythm_validation_config.json"
 
     for subject in subjects:
@@ -116,15 +121,21 @@ def main():
                 replay=False
             )
 
-            print(f"\nFinished {subject}")
+            summary = json.loads((out / "completion.json").read_text(encoding="utf-8"))
+            print(f"\n{subject} execution counts: {summary['execution_counts']}")
+            if not summary["completed"] or summary["execution_counts"].get("ERROR", 0):
+                failed = True
+                print("Incomplete or input errors. Review completion.json and qc_summary.csv.")
             print(f"Results: {out}")
 
         except Exception as exc:
+            failed = True
             print(f"\nERROR for {subject}: {exc}")
             traceback.print_exc()
 
     print("\nAll requested participants attempted.")
+    return int(failed)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
