@@ -148,7 +148,7 @@ def ocular_screen(clean, filtered, fs, names, roi, cfg, raw=None, source=None):
     return events, float(threshold), source.status
 
 
-def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=None, ocular_source=None):
+def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=None, ocular_source=None, *, ocular_result=None):
     times = np.arange(round((spec['epoch_sec'][1] - spec['epoch_sec'][0]) * fs)) / fs + spec['epoch_sec'][0]
     # Both ends must be beyond the actual five-sigma wavelet support.
     half = 5 * spec['cycles'] / (2 * np.pi * spec['grid_hz'][0])
@@ -161,7 +161,9 @@ def epoch_data(clean, filtered, t, fs, names, roi, refs, logs, spec, cfg, raw=No
     if ocular_source is None:
         ocular_source = select_ocular_source(filtered, fs, names, cfg, raw)
     ocular = ocular_source.index
-    ocular_events, ocular_threshold, ocular_status = ocular_screen(clean, filtered, fs, names, roi, cfg, raw, ocular_source)
+    if ocular_result is None:
+        ocular_result = ocular_screen(clean, filtered, fs, names, roi, cfg, raw, ocular_source)
+    ocular_events, ocular_threshold, ocular_status = ocular_result
     for log in logs:
         if not log['eligible'] or log['reason']:
             continue

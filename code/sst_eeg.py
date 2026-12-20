@@ -18,9 +18,8 @@ Operator startup:
     - Run: Beginning of visit or End of visit
 
 Run behavior:
-    - Beginning- and end-of-visit runs use identical task behavior and instructions.
-    - The Run selection only changes the participant-response filename
-      (pre-stim vs post-stim).
+    - Beginning of visit runs for 450 seconds, end of visit for 300.
+    - The first 300 seconds are the matched behavioral interval.
     - The task itself does not reveal stimulation condition/mode.
 
 Output:
@@ -52,6 +51,7 @@ import csv
 from datetime import datetime
 import json
 from pathlib import Path
+from uuid import uuid4
 import queue
 import random
 import time
@@ -125,6 +125,15 @@ def load_config(
 # ======================================================================
 # SST TASK
 # ======================================================================
+
+SST_SECONDS = {"pre-stim": 450, "post-stim": 300}
+BLINK_PAGE = (
+    "Keep looking at the center of the screen.\n\n"
+    "If you can, blink during the pause after the arrow disappears. "
+    "Blink normally whenever you need to.\n\n"
+    "Press SPACE to continue."
+)
+
 
 class SSTTask:
 
@@ -269,6 +278,8 @@ class SSTTask:
 
         self.run_label: str | None = None
 
+        self.sst_run_token = uuid4().hex
+        self.finished_normally = False
         self.visit_phase: str = "pre-stim"
 
         self.date_label: str | None = None
@@ -498,6 +509,14 @@ class SSTTask:
     # SESSION SETUP
     # ==================================================================
 
+    def _configure_duration(self):
+        if self.test_mode:
+            return
+        if self.cli_args.duration_minutes is not None:
+            raise ValueError("--duration-minutes requires --test-mode")
+        self.max_duration_seconds = SST_SECONDS[self.visit_phase]
+        self.stop_rule = "duration"
+
     def _setup_session(self) -> None:
         """
         Set up session IDs, directories, and output file paths.
@@ -647,7 +666,6 @@ class SSTTask:
         else:
 
             # Keep the existing internal run label for compatibility.
-            # Beginning/end of visit only changes the participant-response filename.
             self.run_label = "run-01"
 
         # --------------------------------------------------------------
@@ -879,6 +897,7 @@ class SSTTask:
 
             self._resolve_subject()
 
+            self._configure_duration()
             self._setup_session()
 
             if self.test_mode:
@@ -888,6 +907,11 @@ class SSTTask:
             else:
 
                 self._run_psychopy()
+                self.finished_normally = (
+                    not self.task_should_stop and not self.auto_respond
+                    and self.run_end_task_time is not None
+                    and self.run_end_task_time >= self.max_duration_seconds
+                )
 
         except KeyboardInterrupt:
 
@@ -1324,6 +1348,7 @@ class SSTTask:
                     "and it will be difficult to refrain from responding.\n\n"
                     "Press SPACE to continue."
                 ),
+                BLINK_PAGE,
                 (
                     "Try to respond as soon as you see the black arrow.\n\n"
                     "Please wait for the experimenter to start the task, then\n\n"
@@ -1429,6 +1454,8 @@ class SSTTask:
                 win.flip()
 
                 core.wait(isi)
+                if self._should_stop_run():
+                    break
 
                 # ------------------------------------------------------
                 # GO STIMULUS
@@ -1723,18 +1750,9 @@ class SSTTask:
             # LOCALIZER FOLLOW-UP
             # ==========================================================
 
-            if self.cli_args.localizer:
+            if self.visit_phase == "pre-stim":
+                print("After NIC export follow docs/sst_checkpoints.md for offline review.")
 
-                print(
-                    "Next step: "
-                    "python run_rhythm_estimation.py "
-                    "--task sst "
-                    f"--subject {self.subject_id} "
-                    f"--session {self.session_id} "
-                    "--auto-find --all-defaults"
-                )
-
-            # ==========================================================
             # END SCREEN
             # ==========================================================
 
@@ -2289,6 +2307,16 @@ class SSTTask:
         # --------------------------------------------------------------
 
         for row in self.results:
+            elapsed = (row["stim_onset_unix_time"] - self.run_start_time * 1000) / 1000
+            row.update(
+                sst_run_token=self.sst_run_token, sst_phase=self.visit_phase,
+                sst_planned_seconds=self.max_duration_seconds,
+                sst_complete=int(self.finished_normally),
+                run_start_unix_time=self.run_start_time * 1000,
+                sst_segment=("matched" if 0 <= elapsed < 300 else
+                             "calibration" if self.visit_phase == "pre-stim"
+                             and 300 <= elapsed < 450 else "outside"),
+            )
 
             row[
                 "run_end_lsl_time"
@@ -2448,7 +2476,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--duration-minutes",
         type=float,
         help=(
-            "Override the configured "
+            "Test mode only. Override the configured "
             "run duration."
         ),
     )

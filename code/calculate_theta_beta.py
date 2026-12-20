@@ -680,6 +680,9 @@ def run_analysis(subject_id, session):
 
 def main():
     import sys
+    if sys.argv[1:2] == ["--sst-checkpoints"]:
+        from sst_checkpoints import main as checkpoints
+        return checkpoints(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "--beta-review":
         from beta_review import main as review
         return review(sys.argv[2:])

@@ -1,5 +1,8 @@
 # Bandit beta review and blinded handoff tests
 
+For the separate pre-SST duration pilot see [blinded SST checkpoints](sst_checkpoints.md).
+
+
 **Offline only. Do not replace either lab executable with this branch.** The calculator can run a private comparison. The generator contains an in-memory rehearsal and has no protocol writer. Double-clicking either rebuilt program would show a notice. Neither change patches existing binaries, including the copies at the repository root.
 
 ## Windows review from GitHub Desktop
