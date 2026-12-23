@@ -18,8 +18,8 @@ Operator startup:
     - Run: Beginning of visit or End of visit
 
 Run behavior:
-    - Beginning of visit runs for 450 seconds, end of visit for 300.
-    - The first 300 seconds are the matched behavioral interval.
+    - Both beginning and end of visit run for 450 seconds.
+    - The first 300 seconds can be matched to historical five-minute runs.
     - The task itself does not reveal stimulation condition/mode.
 
 Output:
@@ -30,11 +30,8 @@ Output:
 
     in config.json.
 
-    If that setting is missing, the script falls back to:
-
-        C:\\Users\\Public\\LAB PROJECTS\\Smith-Lab\\
-        tacs3-bluesky\\stimulation\\
-        pre-stimulation-participant-responses
+    By default both phases save in this checkout under
+    stimulation/pre-stimulation-participant-responses.
 
     Output filename:
 
@@ -126,7 +123,7 @@ def load_config(
 # SST TASK
 # ======================================================================
 
-SST_SECONDS = {"pre-stim": 450, "post-stim": 300}
+SST_SECONDS = {"pre-stim": 450, "post-stim": 450}
 BLINK_PAGE = (
     "Keep looking at the center of the screen.\n\n"
     "If you can, blink during the pause after the arrow disappears. "
@@ -527,8 +524,7 @@ class SSTTask:
 
         in config.json.
 
-        If it is missing, the script uses the requested Windows
-        path as a fallback.
+        By default keep runs inside the current checkout.
         """
 
         # --------------------------------------------------------------
@@ -624,28 +620,13 @@ class SSTTask:
         #
         # CONFIGURABLE THROUGH config.json
         #
-        # FALLBACK PATH:
-        # --------------------------------------------------------------
-
+        # A rehearsal in a separate checkout must not write to the lab clone.
         default_pre_stim_dir = (
-            r"C:\Users\Public\LAB PROJECTS\Smith-Lab"
-            r"\tacs3-bluesky\stimulation"
-            r"\pre-stimulation-participant-responses"
+            Path(__file__).resolve().parents[1]
+            / "stimulation" / "pre-stimulation-participant-responses"
         )
-
-        pre_stim_dir = paths_cfg.get(
-            "pre_stimulation_responses_dir",
-            default_pre_stim_dir,
-        )
-
-        if not pre_stim_dir:
-
-            pre_stim_dir = (
-                default_pre_stim_dir
-            )
-
-        self.pre_stimulation_responses_dir = (
-            Path(pre_stim_dir)
+        self.pre_stimulation_responses_dir = Path(
+            paths_cfg.get("pre_stimulation_responses_dir") or default_pre_stim_dir
         )
 
         self.pre_stimulation_responses_dir.mkdir(
@@ -694,6 +675,7 @@ class SSTTask:
         base = (
             f"sub-{self.subject_id}"
             f"_ses-{self.session_id}"
+            f"_{self.visit_phase}_{self.date_label}"
             f"_{self.run_label}"
             f"_task-SST"
         )
@@ -853,6 +835,7 @@ class SSTTask:
         basename = (
             f"sub-{self.subject_id}"
             f"_ses-{self.session_id}"
+            f"_{self.visit_phase}_{self.date_label}"
             f"_{self.run_label}"
             f"_task-SST_eeg"
         )
@@ -2314,8 +2297,8 @@ class SSTTask:
                 sst_complete=int(self.finished_normally),
                 run_start_unix_time=self.run_start_time * 1000,
                 sst_segment=("matched" if 0 <= elapsed < 300 else
-                             "calibration" if self.visit_phase == "pre-stim"
-                             and 300 <= elapsed < 450 else "outside"),
+                             "extension" if 300 <= elapsed < SST_SECONDS[self.visit_phase]
+                             else "outside"),
             )
 
             row[

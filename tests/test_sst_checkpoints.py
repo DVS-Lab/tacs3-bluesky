@@ -53,20 +53,19 @@ def simulate(monkeypatch, tmp_path, phase, abort=False):
                         NS(events=[], send=lambda *a: now[0]-1700000000))
     test = task.SSTTask(cfg, args)
 
-    def setup():
-        test.session_id = args.session
-        test.date_label = 'fake'
-        test.pre_stimulation_responses_dir = tmp_path
-
-    monkeypatch.setattr(test, '_setup_session', setup)
+    monkeypatch.setattr(task, '__file__', str(tmp_path/'code'/'sst_eeg.py'))
     monkeypatch.setattr(test, '_start_eeg_recording_if_requested', lambda: None)
     monkeypatch.setattr(test, '_stop_eeg_recording', lambda: None)
     test.run()
     assert task.BLINK_PAGE in pages
-    return next(tmp_path.glob('sub-*.csv'))
+    path = test.pre_stimulation_response_path
+    assert path.parent == tmp_path/'stimulation'/'pre-stimulation-participant-responses'
+    assert test.visit_phase in test.marker_log_path.name
+    assert test.visit_phase in test.eeg_summary_path.name
+    return path
 
 
-@pytest.mark.parametrize('phase,length', [('Beginning of visit', 450), ('End of visit', 300)])
+@pytest.mark.parametrize('phase,length', [('Beginning of visit', 450), ('End of visit', 450)])
 def test_task(monkeypatch, tmp_path, phase, length):
     path = simulate(monkeypatch, tmp_path, phase)
     d = pd.read_csv(path)
@@ -74,8 +73,12 @@ def test_task(monkeypatch, tmp_path, phase, length):
     assert length <= d.run_end_task_time.iloc[0] < length+7
     t = (d.stim_onset_unix_time-d.run_start_unix_time)/1000
     assert (t < length).all() and (d.sst_segment.eq('matched') == (t < 300)).all()
-    assert (d.sst_segment.eq('calibration').any()) == (length == 450)
-    if length == 300:
+    assert (d.sst_segment.eq('extension') == (t >= 300)).all()
+    assert t.max() > 440
+    if phase == 'End of visit':
+        assert d.sst_phase.eq('post-stim').all()
+        with pytest.raises(sc.InputError, match='invalid_or_incomplete_pre_run'):
+            sc.review(tmp_path, dict(events=str(path.relative_to(tmp_path))))
         with pytest.raises(sc.InputError):
             sc.pair(tmp_path, tmp_path/'20270101120000_X01-1_SST_pre-stim.easy', path)
 
@@ -84,7 +87,7 @@ def test_abort(monkeypatch, tmp_path):
     path = simulate(monkeypatch, tmp_path, 'Beginning of visit', True)
     assert pd.read_csv(path).sst_complete.eq(0).all()
     with pytest.raises(sc.InputError, match='incomplete'):
-        sc.review(tmp_path, dict(events=path.name))
+        sc.review(tmp_path, dict(events=str(path.relative_to(tmp_path))))
 
 
 def test_end_to_end(monkeypatch, tmp_path, capsys):
@@ -140,8 +143,6 @@ def test_recording_templates():
     import xml.etree.ElementTree as ET
     for phase, seconds in task.SST_SECONDS.items():
         path = ROOT/'stimulation/protocols'/f'TACS3_sst_{phase}.neprot'
-        if not path.exists():
-            pytest.skip('EEG recording presets absent from sparse checkout')
         step, = ET.parse(path).findall('.//Step')
         assert int(step.findtext('stimulationTime')) == seconds
         assert step.findtext('waveForm') == 'NO_WAVEFORM'

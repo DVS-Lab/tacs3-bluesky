@@ -1,13 +1,13 @@
 # Bandit beta review and blinded handoff tests
 
-For the separate pre-SST duration pilot see [blinded SST checkpoints](sst_checkpoints.md).
+For the separate SST duration pilot see [blinded SST checkpoints](sst_checkpoints.md).
 
 
 **Offline only. Do not replace either lab executable with this branch.** The calculator can run a private comparison. The generator contains an in-memory rehearsal and has no protocol writer. Double-clicking either rebuilt program would show a notice. Neither change patches existing binaries, including the copies at the repository root.
 
 ## Windows review from GitHub Desktop
 
-Use a separate clone and switch to the PR branch in Current branch. Open the repository root in PowerShell. Use a private workstation without acquisition or NIC running. The commands below test the two estimates and the simulated handoff. They do not require participant assignments, REDCap, a device or the lab's Python installation.
+Use a separate clone and select main in Current branch after PR #3 merges. Open the repository root in PowerShell. Use a private workstation without acquisition or NIC running. The commands below test the two estimates and the simulated handoff. They do not require participant assignments, REDCap, a device or the lab's Python installation.
 
 ```powershell
 py -3.11 -m venv .venv

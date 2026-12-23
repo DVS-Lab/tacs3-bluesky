@@ -1,33 +1,42 @@
-# Blinded pre-SST duration pilot
+# Test both 7.5-minute SST recordings and the blinded pre-SST checkpoints
 
-**Source review only. Hold executable builds and participant use.** The EEG task is
-`code/sst_eeg.py`. The separate main task, Bandit, assigned conditions and all
-current settings are unchanged. The only NIC edit is the recording duration in
-`stimulation/protocols/TACS3_sst_pre-stim.neprot`. A checked-out file does
-not update the preset installed in NIC.
+**Rehearsal only. Hold executable builds and participant use.** The EEG task
+is `code/sst_eeg.py`. The main SST, Bandit, assignments and stimulation
+settings are unchanged. Pulling the repository does not update NIC's installed presets.
 
-## Review before release
+## Before the next participant
 
-1. In GitHub Desktop select `codex/blinded-beta-review` in a separate clone and fetch updates.
-   From the repository root in the Python 3.11 validation environment run
-   `python -m pytest tests/test_sst_checkpoints.py -q`. This uses a simulated
-   display, keyboard and clock. No device or assignment key is needed.
-2. Before any participant use, confirm study approval and rehearse on the lab
-   computer without a participant or stimulation. Check that the imported
-   presets show EEG only, eight channels and 450 seconds for Beginning of visit
-   or 300 for End of visit. Stop if these differ. Confirm the blink page appears
-   before both runs. Verify the exported .info, sample coverage and task markers
-   against the CSV. Keep pilot and study files separate.
-3. The timer starts after instructions. An arrow already displayed can finish.
-   For matched behavior use only rows with sst_complete equal to 1 and
-   sst_segment equal to matched in both phases. Assignment uses arrow onset
-   in [0, 300) seconds. The pre-only interval [300, 450) is calibration.
-   Historical files lack these fields. Keep them separate.
+1. Use a separate test clone in GitHub Desktop. After PR #3 merges, select
+   **main**, then **Fetch origin** and **Pull origin** if offered. Leave any
+   local study changes intact. Open PowerShell at the repository root.
+2. In the Python 3.11 validation environment run
+   `python -m pytest tests/test_sst_checkpoints.py -q`. The tests simulate the
+   display, keyboard and clock. No assignment key or device is needed.
+3. On the lab computer, rehearse without a participant or stimulation.
+   Check both files under `stimulation/protocols` in NIC,
+   `TACS3_sst_pre-stim.neprot` and `TACS3_sst_post-stim.neprot`.
+   Verify **EEG only, eight channels, 450 seconds each**. Stop if they differ.
+4. Using the lab PsychoPy environment, run `python code/sst_eeg.py` twice,
+   choosing **Beginning of visit** and then **End of visit** with a test ID.
+   Confirm the blink prompt before both runs. The timer starts after instructions.
+   A trial in progress may finish. Check each exported .info and .easy for
+   450 seconds of EEG and verify the corresponding CSV and separate marker logs.
+   By default both CSVs go to `stimulation/pre-stimulation-participant-responses`
+   inside the test clone. Check any custom `paths.pre_stimulation_responses_dir`
+   before rehearsal. Keep test files out of Git and study data.
+5. Run the pre-only check below. Confirm both durations and the blink prompt
+   in the team channel. Send the CSV or errors privately to Dave. Wait for
+   review and confirmation of study approval before participant use.
+
+For completed runs (`sst_complete=1`), both phases label cue onsets in
+[0, 300) seconds as `matched` for comparison with historical five-minute data
+and [300, 450) as `extension`. Both intervals are available for comparisons
+between two extended runs. Historical files lack these fields.
 
 ## After NIC export
 
 A blinded analyst runs this once per completed pre recording on a private
-checkout. The task stores clocks and a random run token. It does not receive
+checkout in the validation environment. The task stores clocks and a random run token. It does not receive
 the separate NIC file during the task. Set the paths to the exact pair
 inside the checkout. Keep the same-stem .info next to the .easy.
 
