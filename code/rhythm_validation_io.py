@@ -117,7 +117,7 @@ def validate_identity(job, rows):
         raise InputError('multiple_behavioral_runs_in_one_file')
 
 
-def load_pair(root, job, cfg):
+def load_pair(root, job, cfg, *, nic_window=None):
     if not job.get('eeg') or not job.get('events'):
         raise InputError(job.get('missing_reason', 'missing_eeg_or_events'))
     paths = {key: resolve(root, job[key]) for key in ('eeg', 'events', 'metadata') if job.get(key)}
@@ -151,10 +151,21 @@ def load_pair(root, job, cfg):
         start = re.search(r'firstEEGtimestamp\):\s*(\d+)', meta)
         if not start or abs(float(start[1]) / 1000 - t[0]) > 1 / fs:
             raise InputError('info_recording_start_mismatch')
+        if nic_window is not None:
+            # Keep file identity and structural checks above. Limit sample QC
+            # and all subsequent signal processing to the requested interval.
+            left, right = nic_window
+            keep = (t >= left) & (t < right)
+            raw, data, t = raw[keep], data[keep], t[keep]
+            # Allow small independent start/stop delays, never fill edges.
+            if not len(t) or t[-1]-t[0]+1/fs < .99*(right-left):
+                raise InputError('incomplete_nic_window')
         if np.any(raw[:, -2] == 255):
             raise InputError('nic_packet_loss_marker')
         domain = 'unix'
     elif eeg_path.suffix == '.csv':
+        if nic_window is not None:
+            raise InputError('nic_window_requires_easy')
         meta = json.loads(paths['metadata'].read_text()) if 'metadata' in paths else {}
         frame = pd.read_csv(eeg_path)
         if frame.empty or meta.get('status') == 'no_samples':

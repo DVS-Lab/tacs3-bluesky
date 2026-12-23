@@ -1,5 +1,7 @@
 # Artifact and frequency reliability audit
 
+See [Bandit beta comparison and blinded handoff tests](beta_review.md) for the offline calculator command and the generator release hold.
+
 For Windows review, start with [Test the PR with GitHub Desktop](#test-the-pr-with-github-desktop).
 
 ## December 3 review of the combined CSV
