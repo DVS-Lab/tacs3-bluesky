@@ -131,14 +131,16 @@ def test_noisy_flat_and_fp1_channels(config):
     logs=[dict(eligible=True,event_sec=10,reason='',retained=False)]
     ep,_,logs=epoch_data(clean,filtered,t,fs,names,roi,refs,logs,config['estimands']['response_beta_erd'],config['preprocessing'])
     assert len(ep)==1,logs
-    assert logs[0]['warning']=='fp1_artifact_without_detected_roi_spread'
+    assert logs[0]['warning']=='unavailable_no_usable_ocular_channel'
+    assert logs[0]['ocular_fp1_quality']=='excess_bad_windows'
+    assert logs[0]['ocular_cheek_quality']=='flat'
 
 
 def test_ocular_spread_is_rejected(config):
     rng=np.random.default_rng(3);fs=100
     names=['F3','Fp1','FCz','FT7','F4','P4','P3','EXT'];t=np.arange(6000)/fs
     raw=rng.normal(0,1,(6000,8));blink=100*np.exp(-((t-10)/.08)**2)
-    raw[:,1]+=blink*3;raw[:,0]+=blink;raw[:,2]+=blink
+    raw[:,7]+=blink*3;raw[:,0]+=blink;raw[:,2]+=blink
     clean,filtered,roi,refs,qc=preprocess(raw,fs,names,config['preprocessing'])
     logs=[dict(eligible=True,event_sec=10,reason='',retained=False)]
     ep,_,logs=epoch_data(clean,filtered,t,fs,names,roi,refs,logs,config['estimands']['response_beta_erd'],config['preprocessing'])

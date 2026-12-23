@@ -85,33 +85,39 @@ def validate_identity(job, rows):
     # An identity exception must be explicitly recorded; it is never guessed at runtime.
     # Numeric participant labels may be zero-padded, as in the behavioral rows
     # below. A trailing digit is never an equivalent identity (12193 != 1219300000).
-    subject_token = r'0*' + re.escape(subject.lstrip('0') or '0')
+    subject_token = (r'0*' + re.escape(subject.lstrip('0') or '0')
+                     if subject.isdigit() else re.escape(subject.lower()))
     for kind in ('eeg', 'events'):
         name = Path(job[kind]).name.lower()
-        if not re.search(rf'(?<!\d){subject_token}(?!\d)', name):
+        if not re.search(rf'(?<![a-z0-9]){subject_token}(?![a-z0-9])', name):
             raise InputError(f'{kind}_participant_mismatch')
         if task not in name:
             raise InputError(f'{kind}_task_mismatch')
         for other in ('pre', 'post'):
             if f'{other}-stim' in name and other != phase:
                 raise InputError(f'{kind}_phase_mismatch')
-    eeg_name = Path(job['eeg']).name
-    matched_session = re.search(rf'(?<!\d){subject_token}-(\d+)_', eeg_name)
+    eeg_name = Path(job['eeg']).name.lower()
+    matched_session = re.search(rf'(?<![a-z0-9]){subject_token}-(\d+)_', eeg_name)
     if matched_session and int(matched_session[1]) != int(session):
         raise InputError('eeg_session_mismatch')
-    event_session = re.search(r'_ses-(\d+)_', Path(job['events']).name)
+    event_name = Path(job['events']).name.lower()
+    event_session = re.search(r'_ses-(\d+)_', event_name) or re.search(
+        rf'(?<![a-z0-9]){subject_token}-(\d+)_', event_name)
     if event_session and int(event_session[1]) != int(session):
         raise InputError('events_session_mismatch')
     for col, expected, prefix in [('subject_id', subject, 'sub-'), ('session_id', session, 'ses-')]:
         if col in rows:
-            values = {str(v).removeprefix(prefix).lstrip('0') or '0' for v in rows[col].dropna().unique()}
-            if values != {expected.lstrip('0') or '0'}:
+            def normalized(value):
+                value = str(value).lower().removeprefix(prefix)
+                return (value.lstrip('0') or '0') if value.isdigit() else value
+            values = {normalized(v) for v in rows[col].dropna().unique()}
+            if values != {normalized(expected)}:
                 raise InputError(f'behavior_{col}_mismatch')
     if 'run' in rows and rows['run'].dropna().astype(str).nunique() > 1:
         raise InputError('multiple_behavioral_runs_in_one_file')
 
 
-def load_pair(root, job, cfg):
+def load_pair(root, job, cfg, *, nic_window=None):
     if not job.get('eeg') or not job.get('events'):
         raise InputError(job.get('missing_reason', 'missing_eeg_or_events'))
     paths = {key: resolve(root, job[key]) for key in ('eeg', 'events', 'metadata') if job.get(key)}
@@ -145,10 +151,21 @@ def load_pair(root, job, cfg):
         start = re.search(r'firstEEGtimestamp\):\s*(\d+)', meta)
         if not start or abs(float(start[1]) / 1000 - t[0]) > 1 / fs:
             raise InputError('info_recording_start_mismatch')
+        if nic_window is not None:
+            # Keep file identity and structural checks above. Limit sample QC
+            # and all subsequent signal processing to the requested interval.
+            left, right = nic_window
+            keep = (t >= left) & (t < right)
+            raw, data, t = raw[keep], data[keep], t[keep]
+            # Allow small independent start/stop delays, never fill edges.
+            if not len(t) or t[-1]-t[0]+1/fs < .99*(right-left):
+                raise InputError('incomplete_nic_window')
         if np.any(raw[:, -2] == 255):
             raise InputError('nic_packet_loss_marker')
         domain = 'unix'
     elif eeg_path.suffix == '.csv':
+        if nic_window is not None:
+            raise InputError('nic_window_requires_easy')
         meta = json.loads(paths['metadata'].read_text()) if 'metadata' in paths else {}
         frame = pd.read_csv(eeg_path)
         if frame.empty or meta.get('status') == 'no_samples':
@@ -208,6 +225,8 @@ def select_events(rows, task, estimand, domain, job):
 def alignment_qc(logs, rows, t, cfg):
     values = np.array([x['event_sec'] for x in logs if x['eligible'] and x['event_sec'] is not None], float)
     if not len(values):
+        if any(row['eligible'] for row in logs):
+            raise InputError('missing_all_eligible_event_timestamps')
         raise InputError('no_eligible_events')
     if np.any(np.diff(values) <= 0):
         raise InputError('duplicate_or_reversed_event_timestamps')

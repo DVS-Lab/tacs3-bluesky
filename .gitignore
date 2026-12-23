@@ -151,6 +151,7 @@ activemq-data/
 .env
 .envrc
 .venv
+.venv-review/
 env/
 venv/
 ENV/
@@ -228,5 +229,9 @@ code/*/logs/
 *.bdf
 *.set
 
-# Immutable derived offline runs; reviewed snapshot lives in validation/pilot_results
+#API key
+/code/redcap_api_key.txt
+.DS_Store
+
+# Offline validation runs and private manifests
 validation_outputs/

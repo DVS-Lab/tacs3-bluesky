@@ -1,5 +1,21 @@
 # Rhythm validation codebook
 
+## Current workflow
+
+Use the [checkout validation guide](../docs/artifact_reliability_audit.md)
+for the current `qc_summary.csv` and the [SST rehearsal instructions](../docs/sst_checkpoints.md)
+for the two blinded pre-SST checkpoints. Both SST recordings are 450 seconds.
+The [Bandit comparison](../docs/beta_review.md) runs separately. These tools
+produce offline research outputs only.
+
+## Historical pilot workflow through v1.2
+
+The rest of this codebook, the pilot reports, and `tests/check_pilot_smoke.py`
+describe the [original pilot snapshot](https://github.com/DVS-Lab/tacs3-bluesky/tree/7c772d0fd7139be0bdbf46f9885946d6775d7f3a).
+Use that revision to reproduce the pilot results. The current pipeline uses
+updated inputs and ocular screening. Its outputs can differ from the archived
+figures and frequency estimates.
+
 **Run [`validate_rhythms.py`](validate_rhythms.py) to generate `qc_summary.csv`.** This guide describes the offline validation scripts in this folder.
 
 From the repository root, with the validation environment installed:
@@ -57,7 +73,7 @@ For the scientific rationale and limitations, see the [audit](../docs/rhythm_est
 
 For the controlled 10034 pre comparison showing which choices move the beta minimum from 13 to 23 Hz, see the [method comparison and reproduction commands](../docs/10034_beta_method_comparison.md).
 
-The mean-log-ratio normalization correction introduced in v1.1 is retained. Read the [current v1.2 validation and decision](../docs/carrier_estimator_validation.md). The [v1.1 report](../docs/meanlogratio_validation_decision.md) is historical.
+The mean-log-ratio normalization correction introduced in v1.1 is retained. Read the [historical v1.2 validation and decision](../docs/carrier_estimator_validation.md). The [v1.1 report](../docs/meanlogratio_validation_decision.md) is historical.
 
 ## Follow-up experiments and input audit
 

@@ -1,10 +1,13 @@
 name: Offline rhythm validation
 on:
+  push:
+    branches: ['codex/artifact-reliability-audit']
   pull_request:
     paths:
-      - '.gitattributes'
       - 'code/**'
       - 'tests/**'
+      - 'stimulation/protocols/TACS3_sst_*-stim.neprot'
+      - 'stimulation/pre-stimulation-participant-responses/**'
       - 'validation/**'
       - 'requirements-validation.txt'
       - '.github/workflows/rhythm-validation.yml'
@@ -18,6 +21,26 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Only the regression fixtures need EEG. Keep behavioral tables for
+          # the header integrity check without fetching the entire data tree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /.gitignore
+            /requirements-validation.txt
+            /code/*.py
+            /code/*.json
+            /tests/
+            /validation/
+            /stimulation/protocols/TACS3_sst_*-stim.neprot
+            /stimulation/protocols/PROTOCOL_TEMPLATE.neprot
+            /stimulation/protocols/PROTOCOL_SHAM_TEMPLATE.neprot
+            /pilot_data/Pilot-G10034/
+            /pilot_data/Pilot-G10579/20260903201256_10579-1_Bandit_post-stim.easy
+            /stimulation/pre-stimulation-participant-responses/
+            /stimulation/stimulation-data/*_10034-1_*-stim.info
+            /stimulation/stimulation-data/20260903201256_010579-1_Bandit_pre-stim.info
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -25,5 +48,30 @@ jobs:
           cache-dependency-path: requirements-validation.txt
       - run: python -m pip install -r requirements-validation.txt
       - run: python -m pytest tests -q
-      - run: python code/validate_rhythms.py --subject 10034 --skip-legacy --output-name ci-smoke
-      - run: python tests/check_pilot_smoke.py
+      - name: Check the lab SpecParam interface
+        run: |
+          python -m pip install --no-deps specparam==2.0.0rc7
+          python -m pytest tests/test_review_compatibility.py tests/test_beta_review.py tests/test_sst_checkpoints.py tests/test_blinded_handoff.py tests/test_rhythm_validation.py::test_secondary_no_peak_is_valid_json -q
+      - name: Test the documented checkout review
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python code/validate_rhythms.py --from-checkout --subject 10034 --skip-legacy --output-name review_ci > $null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rows = @(Import-Csv validation_outputs/review_ci/qc_summary.csv)
+          $beta = @($rows | Where-Object { $_.task -eq 'bandit' -and $_.phase -eq 'pre' -and $_.estimand -eq 'response_beta_erd' })
+          $errors = @($rows | Where-Object { $_.execution_status -eq 'ERROR' })
+          $qcFailures = @($rows | Where-Object { $_.execution_status -eq 'FAIL' })
+          $completion = Get-Content validation_outputs/review_ci/completion.json -Raw | ConvertFrom-Json
+          if (!$completion.completed -or $rows.Count -ne 10 -or $errors.Count -ne 2 -or $qcFailures.Count -ne 8) {
+            throw "Expected 8 scientific QC failures and 2 timing errors on the 10034 review."
+          }
+          if ($beta.Count -ne 1 -or $beta[0].ocular_channel -ne 'EXT' -or $beta[0].n_retained -ne '115' -or $beta[0].individualized_frequency_hz) {
+            throw "Expected the cheek screen, 115 retained Bandit-pre responses and an empty individualized frequency."
+          }
+          if (@($rows | Where-Object { $_.warnings -match 'secondary_theta_failed' }).Count) {
+            throw "Secondary theta fit failed on the review recordings."
+          }
+          if (@($errors | Where-Object { $_.error_message -ne 'event_recording_overlap_below_threshold' }).Count) {
+            throw "Unexpected input errors on the review recordings."
+          }

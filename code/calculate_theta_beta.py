@@ -1,20 +1,11 @@
 #!/usr/bin/env python3
 """Lab-style individualized theta / beta frequency estimation.
 
-Historical GUI version (not a validated individualized-frequency pipeline).
-Use validate_rhythms.py for offline candidates and reliability checks.
+Historical GUI calculations: unvalidated and disabled for automatic frequency export.
+Use code/validate_rhythms.py for offline QC and reliability assessment.
 
-The script:
-1. Asks for Subject ID.
-2. Asks for Session number (1-3).
-3. Automatically finds the matching EEG .easy file.
-4. Automatically finds the matching behavioral .csv file.
-5. Uses Unix timestamps in the two files to align EEG and behavior.
-6. Estimates outcome theta frequency using two methods:
-   - Specparam (periodic peak above the aperiodic background)
-   - Morlet TFR power peak
-7. Estimates decision beta ERD peak frequency using Morlet TFR.
-8. Saves a single text report named SUBJECT-SESSION_pre-stim_theta-beta.txt.
+The functions below retain the historical calculation for comparison.
+Running this file displays directions for reviewing the offline analysis.
 """
 
 from pathlib import Path
@@ -159,10 +150,11 @@ def get_subject_and_session():
             messagebox.showerror("Missing Subject ID", "Please enter a subject ID.")
             return
 
-        if not subject.isdigit():
+        if not subject.isalnum():
             messagebox.showerror(
                 "Invalid Subject ID",
-                "Subject ID should contain numbers only.",
+                "Subject ID should contain only letters and numbers "
+                "(no spaces or symbols).",
             )
             return
 
@@ -187,24 +179,18 @@ def get_subject_and_session():
 
 
 def find_input_files(subject_id, session):
-    """Require a unique, explicitly labeled Bandit PRE pair. Never substitute.
-
-    This GUI retains the historical calculations for reproducibility. Use
-    validate_rhythms.py for QC-qualified offline candidates.
-    """
-    eeg_matches = list(STIM_DATA_DIR.glob(
-        f"*_{subject_id}-{session}_Bandit_pre-stim.easy"))
-    behavior_matches = list(BEHAVIOR_DATA_DIR.glob(
+    """Require one explicitly labelled PRE pair; never substitute other data."""
+    if not str(subject_id).isalnum() or not str(session).isdigit():
+        raise ValueError("Invalid subject/session")
+    eeg = list(STIM_DATA_DIR.glob(f"*_{subject_id}-{session}_Bandit_pre-stim.easy"))
+    behavior = list(BEHAVIOR_DATA_DIR.glob(
         f"sub-{subject_id}-{session}_task-bandit_pre-stim_*.csv"))
-    for kind, matches in (("EEG", eeg_matches), ("behavior", behavior_matches)):
+    for kind, matches in (("EEG", eeg), ("behavior", behavior)):
         if len(matches) != 1:
             raise FileNotFoundError(
-                f"Expected exactly one explicitly labeled Bandit pre-stim {kind} "
-                f"file for {subject_id}-{session}; found {len(matches)}. "
-                "No recording substitution is permitted. Use validate_rhythms.py "
-                "with the reviewed manifest to resolve missing or multiple runs."
-            )
-    return eeg_matches[0], behavior_matches[0]
+                f"Expected one explicit pre-stim {kind} file; found {len(matches)}. "
+                "Use the validation manifest to review missing or ambiguous inputs.")
+    return eeg[0], behavior[0]
 
 
 # =====================================================================
@@ -685,296 +671,35 @@ def format_band(band):
 
 
 def run_analysis(subject_id, session):
-    eeg_file, behavior_file = find_input_files(subject_id, session)
-
-    print()
-    print("=" * 70)
-    print("THETA / BETA FREQUENCY ESTIMATION")
-    print("=" * 70)
-    print(f"Subject: {subject_id}")
-    print(f"Session: {session}")
-    print(f"\nEEG file:\n{eeg_file}")
-    print(f"\nBehavior file:\n{behavior_file}")
-
-    eeg_uv, unix_ms = load_easy(eeg_file)
-
-    # Fixed montage: frontal ROI = F3/FCz/F4; posterior alpha ROI = P4/P3.
-    # Reference/artifact checks use scalp channels 1-7.
-    frontal_idx = [ch - 1 for ch in FRONTAL_CHANNELS]
-    posterior_alpha_idx = [ch - 1 for ch in POSTERIOR_ALPHA_CHANNELS]
-    ref_idx = [ch - 1 for ch in REF_CHANNELS]
-
-    eeg_clean = preprocess(eeg_uv, SRATE, ref_idx=ref_idx)
-    reject_idx = ref_idx
-
-    events = pd.read_csv(behavior_file)
-
-    feedback_ms = get_event_times(events, FEEDBACK_EVENT_COL)
-    ep_fb, t_fb, rej_fb = epoch_from_unix(
-        eeg_clean,
-        unix_ms,
-        SRATE,
-        feedback_ms,
-        FEEDBACK_EPOCH[0],
-        FEEDBACK_EPOCH[1],
-        reject_uv=EPOCH_REJECT_UV,
-        reject_ch_idx=reject_idx,
-    )
-
-    decision_ms = get_event_times(events, DECISION_EVENT_COL)
-    ep_dec, t_dec, rej_dec = epoch_from_unix(
-        eeg_clean,
-        unix_ms,
-        SRATE,
-        decision_ms,
-        DECISION_EPOCH[0],
-        DECISION_EPOCH[1],
-        reject_uv=EPOCH_REJECT_UV,
-        reject_ch_idx=reject_idx,
-    )
-
-    # Theta method 1: Specparam.
-    theta_specparam_hz = np.nan
-    if len(ep_fb) > 0:
-        theta_specparam_hz = theta_specparam_analysis(
-            ep_fb,
-            t_fb,
-            SRATE,
-            frontal_idx,
-        )
-
-    # Theta method 2: existing Morlet TFR peak.
-    theta_tfr_hz = np.nan
-    theta_tfr_db = np.nan
-    theta_tfr_edge = False
-    if len(ep_fb) > 0:
-        theta_tfr_hz, theta_tfr_db, theta_tfr_edge = theta_tfr_analysis(
-            ep_fb,
-            t_fb,
-            SRATE,
-            frontal_idx,
-        )
-
-    # Theta method 3: posterior individual alpha frequency minus 5 Hz.
-    theta_iaf_minus_5_hz, iaf_hz, iaf_source = iaf_minus_5_analysis(
-        eeg_clean,
-        SRATE,
-        posterior_alpha_idx,
-    )
-
-    # Final theta selection hierarchy:
-    # Specparam -> TFR -> IAF-5 -> fixed 6 Hz fallback.
-    if valid_frequency(theta_specparam_hz, THETA_SEARCH_BAND):
-        theta_stimulation_hz = theta_specparam_hz
-        theta_selection_source = "Specparam"
-    elif valid_frequency(theta_tfr_hz, THETA_SEARCH_BAND):
-        theta_stimulation_hz = theta_tfr_hz
-        theta_selection_source = "TFR"
-    elif valid_frequency(theta_iaf_minus_5_hz, THETA_SEARCH_BAND):
-        theta_stimulation_hz = theta_iaf_minus_5_hz
-        theta_selection_source = "IAF-5"
-    else:
-        theta_stimulation_hz = DEFAULT_THETA_HZ
-        theta_selection_source = "fixed 6 Hz fallback"
-
-    beta_peak_hz = np.nan
-    beta_peak_db = np.nan
-    beta_edge = False
-    if len(ep_dec) > 0:
-        beta_peak_hz, beta_peak_db, beta_edge = beta_analysis(
-            ep_dec,
-            t_dec,
-            SRATE,
-            frontal_idx,
-        )
-
-    feedback_artifacts = get_artifact_counts(rej_fb)
-    decision_artifacts = get_artifact_counts(rej_dec)
-
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    output_path = OUTPUT_DIR / f"{subject_id}-{session}_pre-stim_theta-beta.txt"
-
-    roi_text = ", ".join(CHANNEL_LABELS[ch] for ch in FRONTAL_CHANNELS)
-
-    lines = [
-        "THETA / BETA RESULTS",
-        "=" * 50,
-        f"Subject: {subject_id} | Session: {session}",
-        f"EEG: {eeg_file.name}",
-        f"Behavior: {behavior_file.name}",
-        "",
-        "QC / TROUBLESHOOTING",
-        "-" * 50,
-        f"Sampling rate: {SRATE:g} Hz (hard-coded)",
-        f"Frontal ROI: {roi_text}",
-        f"Artifact threshold: ±{EPOCH_REJECT_UV:g} uV",
-        (
-            "Feedback: "
-            f"{np.isfinite(feedback_ms).sum()} valid events | "
-            f"{len(ep_fb)} retained | "
-            f"{rej_fb['artifact']} artifact | "
-            f"{rej_fb['out_of_bounds']} bounds | "
-            f"{rej_fb['missing_timestamp']} missing timestamp"
-        ),
-        (
-            "Decision: "
-            f"{np.isfinite(decision_ms).sum()} valid events | "
-            f"{len(ep_dec)} retained | "
-            f"{rej_dec['artifact']} artifact | "
-            f"{rej_dec['out_of_bounds']} bounds | "
-            f"{rej_dec['missing_timestamp']} missing timestamp"
-        ),
-    ]
-
-    if feedback_artifacts:
-        fb_breakdown = ", ".join(
-            f"{channel}={count}" for channel, count in sorted(feedback_artifacts.items())
-        )
-        lines.append(f"Feedback artifact channels: {fb_breakdown}")
-
-    if decision_artifacts:
-        dec_breakdown = ", ".join(
-            f"{channel}={count}" for channel, count in sorted(decision_artifacts.items())
-        )
-        lines.append(f"Decision artifact channels: {dec_breakdown}")
-
-    lines.extend(
-        [
-            "",
-            "THETA",
-            "=" * 50,
-            f"Band: {format_band(THETA_SEARCH_BAND)} | Feedback window: {format_window(FEEDBACK_ANALYSIS)}",
-        ]
-    )
-
-    if not SPECPARAM_AVAILABLE:
-        lines.append("Specparam: UNAVAILABLE (specparam not installed)")
-    elif np.isfinite(theta_specparam_hz):
-        lines.append(f"Specparam theta: {theta_specparam_hz:.2f} Hz")
-    else:
-        lines.append("Specparam theta: NO MODELED PEAK")
-
-    if np.isfinite(theta_tfr_hz):
-        edge_text = " | BAND EDGE" if theta_tfr_edge else ""
-        lines.append(
-            f"TFR theta: {theta_tfr_hz:.2f} Hz | {theta_tfr_db:.3f} dB{edge_text}"
-        )
-    else:
-        lines.append("TFR theta: UNAVAILABLE")
-
-    if np.isfinite(theta_iaf_minus_5_hz):
-        lines.append(
-            f"IAF-5 theta: {theta_iaf_minus_5_hz:.2f} Hz "
-            f"(IAF: {iaf_hz:.2f} Hz via {iaf_source})"
-        )
-    else:
-        lines.append("IAF-5 theta: UNAVAILABLE")
-
-    lines.append(
-        f"Selected theta: {theta_stimulation_hz:.2f} Hz via {theta_selection_source}"
-    )
-
-    lines.extend(
-        [
-            "",
-            "BETA",
-            "=" * 50,
-            f"Band: {format_band(BETA_SEARCH_BAND)} | Decision window: {format_window(DECISION_ANALYSIS)}",
-        ]
-    )
-
-    if np.isfinite(beta_peak_hz):
-        edge_text = " | BAND EDGE" if beta_edge else ""
-        lines.append(
-            f"TFR beta ERD: {beta_peak_hz:.2f} Hz | {beta_peak_db:.3f} dB{edge_text}"
-        )
-    else:
-        lines.append("TFR beta ERD: UNAVAILABLE")
-
-    # Machine-readable lines for the downstream stimulation script.
-    lines.extend(
-        [
-            "",
-            "STIMULATION FREQUENCIES",
-            "=" * 50,
-            f"Theta stimulation frequency: {theta_stimulation_hz:.2f} Hz",
-            (
-                f"Beta stimulation frequency: {beta_peak_hz:.2f} Hz"
-                if np.isfinite(beta_peak_hz)
-                else "Beta stimulation frequency: UNAVAILABLE"
-            ),
-        ]
-    )
-
-    # Historical reports must never be overwritten.
-    with output_path.open("x", encoding="utf-8") as handle:
-        handle.write("\n".join(lines))
-
-    print()
-    print("=" * 70)
-    print("RESULTS")
-    print("=" * 70)
-    print(f"Subject: {subject_id}")
-    print(f"Session: {session}")
-    print(
-        f"Outcome theta peak (Specparam): {theta_specparam_hz:.2f} Hz"
-        if np.isfinite(theta_specparam_hz)
-        else "Outcome theta peak (Specparam): unavailable"
-    )
-    print(
-        f"Outcome theta peak (TFR): {theta_tfr_hz:.2f} Hz"
-        if np.isfinite(theta_tfr_hz)
-        else "Outcome theta peak (TFR): unavailable"
-    )
-    print(
-        f"Theta IAF-5: {theta_iaf_minus_5_hz:.2f} Hz "
-        f"(IAF {iaf_hz:.2f} Hz via {iaf_source})"
-        if np.isfinite(theta_iaf_minus_5_hz)
-        else "Theta IAF-5: unavailable"
-    )
-    print(
-        f"Selected theta stimulation frequency: {theta_stimulation_hz:.2f} Hz "
-        f"({theta_selection_source})"
-    )
-    print(
-        f"Decision beta ERD peak: {beta_peak_hz:.2f} Hz"
-        if np.isfinite(beta_peak_hz)
-        else "Decision beta ERD peak: unavailable"
-    )
-    print()
-    print(f"Saved: {output_path}")
-
-    return output_path
-
-
-# =====================================================================
-# GUI ERROR / SUCCESS WRAPPER
-# =====================================================================
+    """Prevent the unvalidated GUI hierarchy from exporting stimulation values."""
+    raise RuntimeError(
+        "This legacy GUI does not validate individualized frequencies. "
+        "Run code/build_rhythm_manifest.py and code/validate_rhythms.py instead; "
+        "see docs/artifact_reliability_audit.md. No stimulation file was written.")
 
 
 def main():
-    subject_id, session = get_subject_and_session()
-
-    if subject_id is None:
-        print("Analysis cancelled.")
-        return
-
-    try:
-        output_path = run_analysis(subject_id, session)
-    except Exception as exc:
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror("Analysis Error", str(exc))
-        root.destroy()
-        raise
-
+    import sys
+    if sys.argv[1:2] == ["--sst-checkpoints"]:
+        from sst_checkpoints import main as checkpoints
+        return checkpoints(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "--beta-review":
+        from beta_review import main as review
+        return review(sys.argv[2:])
     root = tk.Tk()
     root.withdraw()
-    messagebox.showinfo(
-        "Analysis Complete",
-        f"Theta/beta analysis completed.\n\nOutput:\n{output_path}",
-    )
-    root.destroy()
+    try:
+        messagebox.showinfo(
+            "Offline theta/beta validation",
+            "This PR provides offline quality-control reports. Automatic export of "
+            "stimulation frequencies is disabled.\n\n"
+            "For the two beta estimates see docs/beta_review.md. For other tests open docs/artifact_reliability_audit.md "
+            "in your checkout and follow ‘Test the PR with GitHub Desktop’. "
+            "The review command prints the path to qc_summary.csv.",
+            parent=root,
+        )
+    finally:
+        root.destroy()
 
 
 if __name__ == "__main__":

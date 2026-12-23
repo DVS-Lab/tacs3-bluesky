@@ -549,8 +549,8 @@ class BanditTask:
         )
 
         # Instruction-page feedback images
-        win_image_path = self.stimuli_dir / "006-win.png"
-        loss_image_path = self.stimuli_dir / "002-loss.png"
+        win_image_path = self.stimuli_dir / "win-up.png"
+        loss_image_path = self.stimuli_dir / "neutral-gray.png"
 
         self._instruction_win_stim = visual.ImageStim(
             self.win,
@@ -566,8 +566,8 @@ class BanditTask:
             pos=(0.0, -0.15)
         )
     def _build_feedback_stims(self) -> None:
-        win_images = sorted(self.stimuli_dir.glob("*6-win.png")) if self.stimuli_dir.exists() else []
-        loss_images = sorted(self.stimuli_dir.glob("*2-loss.png")) if self.stimuli_dir.exists() else []
+        win_images = sorted(self.stimuli_dir.glob("win-up.png")) if self.stimuli_dir.exists() else []
+        loss_images = sorted(self.stimuli_dir.glob("neutral-gray.png")) if self.stimuli_dir.exists() else []
         question_image = self.stimuli_dir / "question-mark.png"
         question_images = [question_image] if question_image.exists() else []
         self._feedback_stims = {
@@ -699,7 +699,7 @@ class BanditTask:
             "Please wait for the experimenter",
             "to start the task, then",
             "",
-            "Press SPACE to begin",
+            "Press = to begin",
             "Press ESC to exit",
         ]
 
@@ -717,9 +717,9 @@ class BanditTask:
         )
 
         while True:
-            keys = event.getKeys(keyList=["space", "escape"])
+            keys = event.getKeys(keyList=["equal", "escape"])
 
-            if "space" in keys:
+            if "equal" in keys:
                 return True
 
             if "escape" in keys:
@@ -771,7 +771,7 @@ class BanditTask:
             "Please wait for the experimenter",
             "to start the task, then",
             "",
-            "Press SPACE to begin",
+            "Press = to begin",
             "Press ESC to exit",
         ]
 
@@ -789,9 +789,9 @@ class BanditTask:
         )
 
         while True:
-            keys = event.getKeys(keyList=["space", "escape"])
+            keys = event.getKeys(keyList=["equal", "escape"])
 
-            if "space" in keys:
+            if "equal" in keys:
                 return True
 
             if "escape" in keys:
@@ -842,7 +842,7 @@ class BanditTask:
             "Please wait for the experimenter",
             "to start the task, then",
             "",
-            "Press SPACE to begin",
+            "Press = to begin",
             "Press ESC to exit",
         ]
 
@@ -857,9 +857,9 @@ class BanditTask:
         listen_lsl = (not self.cli_args.localizer) and self.lsl_trigger is not None
 
         while True:
-            keys = event.getKeys(keyList=["space", "escape"])
+            keys = event.getKeys(keyList=["equal", "escape"])
 
-            if "space" in keys:
+            if "equal" in keys:
                 return True
 
             if "escape" in keys:
@@ -905,7 +905,7 @@ class BanditTask:
             "Please wait for the experimenter",
             "to start the task, then",
             "",
-            "Press SPACE to begin",
+            "Press = to begin",
             "Press ESC to exit",
         ]
         self._instructions_stim.text = "\n".join(lines)
@@ -917,8 +917,8 @@ class BanditTask:
 
         listen_lsl = (not self.cli_args.localizer) and self.lsl_trigger is not None
         while True:
-            keys = event.getKeys(keyList=["space", "escape"])
-            if "space" in keys:
+            keys = event.getKeys(keyList=["equal", "escape"])
+            if "equal" in keys:
                 return True
             if "escape" in keys:
                 return False

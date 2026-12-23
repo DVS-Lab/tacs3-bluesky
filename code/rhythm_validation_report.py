@@ -1,6 +1,7 @@
 """Diagnostics and historical replay; no writes to experimental directories."""
 from __future__ import annotations
 
+import os
 import importlib.util
 import json
 from pathlib import Path
@@ -14,8 +15,12 @@ from rhythm_validation_io import number
 
 
 def write_json(path, obj):
-    Path(path).write_text(json.dumps(obj, indent=2, allow_nan=False) + '\n', encoding='utf-8')
-
+    path = Path(path).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(obj, indent=2, allow_nan=False) + '\n',
+        encoding='utf-8'
+    )
 
 def plot_result(out, result, arrays, spec):
     import matplotlib
@@ -62,7 +67,11 @@ def plot_channels(out, qc):
     fig, ax = plt.subplots(figsize=(7,3.5),layout='constrained')
     names=list(qc)
     ax.bar(names,[qc[n]['bad_window_fraction'] for n in names],color=['#b64232' if qc[n]['bad'] else '#245b80' for n in names])
-    ax.set(ylabel='Fraction of flagged 2-second windows',ylim=(0,1),title='Channel QC before reference; Fp1 ocular only, EXT excluded')
+    ax.set(
+        ylabel='Fraction of flagged 2-second windows',
+        ylim=(0, 1),
+        title='Channel quality before scalp rereferencing'
+    )
     fig.savefig(out/'channel_qc.png',dpi=130);plt.close(fig)
 
 
@@ -98,17 +107,52 @@ def theta_secondary(epochs, times, fs, clean, names, channel_qc, cfg):
     """Keep modeled feedback theta and IAF-minus-5 as separate descriptive methods."""
     from specparam import SpectralModel
     result={'status':'descriptive_only_not_validated_for_stimulation'}
-    def fitted_peak(freqs,psd,band):
-        model=SpectralModel(peak_width_limits=cfg['peak_width_hz'],max_n_peaks=cfg['max_n_peaks'],
-                            min_peak_height=cfg['min_peak_height_log10'],aperiodic_mode='fixed',verbose=False)
-        model.fit(freqs,psd,cfg['fit_range_hz'])
-        peaks=model.get_params('peak_params')
-        selected=[p for p in np.atleast_2d(peaks) if band[0]<p[0]<band[1] and np.isfinite(p).all()]
-        peak=max(selected,key=lambda p:p[1]) if selected else None
-        return {'candidate_hz':float(peak[0]) if peak is not None else None,
-                'reason':None if peak is not None else 'no_interior_modeled_peak',
-                'r_squared':number(model.get_params('r_squared')),
-                'peak_parameters':[p.tolist() for p in np.asarray(peaks).reshape(-1,3) if np.isfinite(p).all()]}
+    def fitted_peak(freqs, psd, band):
+        model = SpectralModel(
+            peak_width_limits=cfg['peak_width_hz'],
+            max_n_peaks=cfg['max_n_peaks'],
+            min_peak_height=cfg['min_peak_height_log10'],
+            aperiodic_mode='fixed',
+            verbose=False
+        )
+
+        model.fit(freqs, psd, cfg['fit_range_hz'])
+
+        # The locked validation environment uses rc3 and the lab also uses rc7.
+        # A failed fit must remain a diagnostic warning, never a second fit.
+        if hasattr(model, 'results'):
+            parameters = model.results.params.periodic.params
+            r_squared = model.results.metrics.results.get('gof_rsquared')
+        else:
+            parameters = model.get_params('peak_params')
+            r_squared = model.get_params('r_squared')
+        peaks = np.asarray(parameters, dtype=float).reshape(-1, 3)
+
+        selected = [
+            p for p in peaks
+            if band[0] < p[0] < band[1]
+            and np.isfinite(p).all()
+        ]
+
+        peak = (
+            max(selected, key=lambda p: p[1])
+            if selected else None
+        )
+
+        return {
+            'candidate_hz': (
+                float(peak[0]) if peak is not None else None
+            ),
+            'reason': (
+                None if peak is not None
+                else 'no_interior_modeled_peak'
+            ),
+            'r_squared': number(r_squared),
+            'peak_parameters': [
+                p.tolist() for p in peaks
+                if np.isfinite(p).all()
+            ]
+        }
     if len(epochs):
         window=epochs[:,:,mask(times,cfg['feedback_window_sec'])]
         freqs,psd=signal.welch(window,fs=fs,nperseg=min(window.shape[-1],round(cfg['welch_seconds']*fs)),axis=-1)
@@ -136,11 +180,12 @@ def theta_secondary(epochs, times, fs, clean, names, channel_qc, cfg):
 
 
 def summarize(out, results, fixture):
-    columns=['recording_id','subject','session','task','phase','run','estimand','analysis_version','power_normalization','qc','status','candidate_hz',
+    columns=['recording_id','subject','session','task','phase','run','estimand','analysis_version','power_normalization','execution_status','qc','status','candidate_hz',
              'individualized_frequency_hz','effect_db','n_eligible','n_retained','retention_fraction',
              'bootstrap_detection_fraction','bootstrap_ci_hz','roi_channels','failure_reasons','warnings',
              'estimator','contrast_extremum_hz_descriptive','selective_modulation_fraction',
-             'data_adequacy_reasons','target_identifiability_reasons','analysis_limiting_stage']
+             'data_adequacy_reasons','target_identifiability_reasons','analysis_limiting_stage',
+             'ocular_screen_status','ocular_channel','ocular_cheek_quality','ocular_fp1_quality','error_message']
     rows=[{key:json.dumps(r.get(key)) if isinstance(r.get(key),(dict,list)) else r.get(key) for key in columns} for r in results]
     pd.DataFrame(rows,columns=columns).to_csv(out/'qc_summary.csv',index=False)
     beta=[r for r in results if r['estimand']=='response_beta_erd']
@@ -176,3 +221,210 @@ def summarize(out, results, fixture):
     for r in beta:
         lines.append(f"| {r['subject']} | {r['task']} | {r['phase']} | {r.get('n_retained',0)}/{r.get('n_eligible',0)} | {r.get('candidate_hz') or '—'} | {r['qc']} | {'; '.join(r['failure_reasons'])} |")
     (out/'README.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+
+
+def task_estimands(task):
+    if task == 'bandit':
+        return ('response_beta_erd', 'feedback_theta_enhancement')
+    if task == 'sst':
+        return ('response_beta_erd', 'stop_success_beta_enhancement', 'stop_failure_beta_enhancement')
+    raise ValueError(f'Unsupported task {task!r}')
+
+
+def initialize_subject_results(jobs):
+    """Create placeholder rows for every scheduled analysis."""
+
+    rows = {}
+
+    for job in jobs:
+        for estimand in task_estimands(job['task']):
+            key = (job['id'], estimand)
+
+            rows[key] = {
+                'subject': job['subject'],
+                'session': job['session'],
+                'task': job['task'],
+                'phase': job['phase'],
+                'run': job['run'],
+                'recording_id': job['id'],
+                'estimand': estimand,
+                'execution_status': 'NOT_RUN',
+                'qc': None,
+                'candidate_hz': None,
+                'individualized_frequency_hz': None,
+                'failure_reasons': [],
+                'error_message': None,
+                'eeg_file': job.get('eeg'),
+                'behavior_file': job.get('events'),
+                'metadata_file': job.get('metadata')
+            }
+
+    # Include missing task/phase combinations for observed sessions.
+    sessions = {
+        (job['subject'], job['session'])
+        for job in jobs
+    }
+
+    available = {
+        (
+            job['subject'],
+            job['session'],
+            job['task'],
+            job['phase']
+        )
+        for job in jobs
+    }
+
+    for subject, session in sessions:
+        for task in ('bandit', 'sst'):
+            for phase in ('pre', 'post'):
+
+                if (subject, session, task, phase) in available:
+                    continue
+
+                recording_id = (
+                    f'{subject}_ses-{session}_{task}_{phase}_missing'
+                )
+
+                for estimand in task_estimands(task):
+                    rows[(recording_id, estimand)] = {
+                        'subject': subject,
+                        'session': session,
+                        'task': task,
+                        'phase': phase,
+                        'recording_id': recording_id,
+                        'estimand': estimand,
+                        'execution_status': 'MISSING',
+                        'qc': None,
+                        'failure_reasons': [
+                            'no_recording_in_manifest'
+                        ]
+                    }
+
+    return rows
+
+
+def write_subject_csv(path, rows):
+    """Atomically update the cumulative validation CSV."""
+
+    path = Path(path).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    columns = [
+        'subject',
+        'session',
+        'task',
+        'phase',
+        'run',
+        'recording_id',
+        'estimand',
+
+        # Primary results
+        'execution_status',
+        'qc',
+        'status',
+        'reliable',
+        'individualized_frequency_hz',
+        'candidate_hz',
+        'contrast_extremum_hz_descriptive',
+        'absolute_peak_hz',
+        'effect_db',
+        'prominence_db',
+        'width_hz',
+
+        # Data quality
+        'n_eligible',
+        'n_retained',
+        'retention_fraction',
+        'retention_pct',
+        'exclusions',
+        'roi_channels',
+        'reference_channels',
+        'ocular_channel',
+        'ocular_screen_status',
+        'ocular_cheek_quality',
+        'ocular_fp1_quality',
+
+        # Reliability
+        'bootstrap_detection_fraction',
+        'bootstrap_ci_hz',
+        'selective_modulation_fraction',
+        'splits',
+
+        # Failure diagnostics
+        'analysis_limiting_stage',
+        'failure_reasons',
+        'data_adequacy_reasons',
+        'target_identifiability_reasons',
+        'error_message',
+        'warnings',
+
+        # Additional results
+        'secondary_theta',
+        'timestamp_diagnostics',
+        'resolution',
+        'resolution_psd',
+        'estimator',
+        'fallback_option_hz',
+
+        # Provenance
+        'eeg_file',
+        'behavior_file',
+        'metadata_file',
+        'input_sha256',
+        'analysis_version',
+        'config_sha256',
+        'power_normalization',
+        'intended_use',
+        'approved_stimulation_frequency_hz'
+    ]
+
+    records = []
+
+    for row in rows.values():
+        record = dict(row)
+
+        retention = record.get('retention_fraction')
+
+        record['retention_pct'] = (
+            100 * retention
+            if retention is not None
+            else None
+        )
+
+        # Preserve additional fields returned by the estimator.
+        for key, value in record.items():
+            if isinstance(value, (dict, list, tuple)):
+                record[key] = json.dumps(
+                    value,
+                    default=str
+                )
+
+        records.append(record)
+
+    frame = pd.DataFrame(records)
+
+    # Include every standard column, even if no results exist yet.
+    for column in columns:
+        if column not in frame.columns:
+            frame[column] = None
+
+    extra_columns = [
+        c for c in frame.columns
+        if c not in columns
+    ]
+
+    frame = frame[columns + extra_columns]
+
+    frame = frame.sort_values(
+        ['subject', 'session', 'task', 'phase', 'estimand'],
+        key=lambda x: x.astype(str)
+    )
+
+    # Write to a temporary file first so an interrupted write
+    # does not corrupt the previous CSV.
+    temp_path = path.with_suffix('.csv.tmp')
+
+    frame.to_csv(temp_path, index=False)
+
+    os.replace(temp_path, path)

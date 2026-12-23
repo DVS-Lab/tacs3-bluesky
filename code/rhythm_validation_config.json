@@ -1,5 +1,5 @@
 {
-  "analysis_version": "offline-rhythm-validation-1.2",
+  "analysis_version": "offline-rhythm-validation-1.4",
   "seed": 112358,
   "preprocessing": {
     "highpass_hz": 1.0,
@@ -31,7 +31,13 @@
     "max_gap_factor": 1.5,
     "event_tolerance_sec": 0.01,
     "min_event_overlap_fraction": 0.8,
-    "clock_residual_limit_sec": 0.05
+    "clock_residual_limit_sec": 0.05,
+    "ocular_lowpass_hz": 10.0,
+    "ocular_min_peak_uv": 50.0,
+    "ocular_robust_z": 6.0,
+    "ocular_event_spacing_sec": 0.25,
+    "ocular_local_half_window_sec": 0.25,
+    "ocular_roi_min_ptp_uv": 10.0
   },
   "reliability": {
     "min_epochs": 40,
